@@ -8,9 +8,10 @@ import { expressMiddleware } from '@as-integrations/express5';
 import { SHEET_LIMITS } from '@claudiamatosa/fortissimo-core/sheet/limits';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import cors from 'cors';
-import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
+import express, { type ErrorRequestHandler } from 'express';
 import { useServer } from 'graphql-ws/use/ws';
 import { WebSocketServer } from 'ws';
+import { arrival } from './arrival.ts';
 import type { Config } from './config.ts';
 import { openFileStore } from './files/fileStore.ts';
 import { fileRoutes } from './files/routes.ts';
@@ -38,28 +39,8 @@ export interface Parts {
 
 /** An upload of 200 MB in 60 minutes needs about 0.5 Mbit/s. */
 const UPLOAD_MS = 60 * 60_000;
-/** The other routes keep the default of Node. */
+/** Every request starts with the default of Node; only an upload that passed the checks gets `UPLOAD_MS`. */
 const REQUEST_MS = 300_000;
-
-/**
- * Ends a request other than an upload with 408 when the body has not arrived whole `limit` after the headers, as Node
- * does for the upload itself: the server-wide limit of Node is set to the time of an upload, which is longer. The headers
- * have the limit of Node, 60 seconds.
- */
-const limitArrival =
-  (limit: number): RequestHandler =>
-  (req, res, next) => {
-    if ((req.method === 'POST' && req.path === '/files') || req.complete) return next();
-    const timer = setTimeout(() => {
-      if (req.complete || res.headersSent) return;
-      res.status(408).set('Connection', 'close').json({ error: 'The request took too long to arrive.' });
-      req.socket.destroySoon();
-    }, limit);
-    const clear = () => clearTimeout(timer);
-    req.once('end', clear);
-    req.once('close', clear);
-    next();
-  };
 
 export interface RunningServer {
   url: string;
@@ -97,7 +78,8 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   const app = express();
   app.disable('x-powered-by');
   const uploadMs = parts.uploadMs ?? UPLOAD_MS;
-  // Node checks the time of each request at this interval: 30 seconds, or less for a short limit in a test.
+  // arrival.ts gives each request the time it has. The limit of Node, which is for every request alike, is set to the
+  // longest of them, as a second guard; Node checks it at this interval: 30 seconds, or less for a short limit in a test.
   const http = createHttpServer(
     { requestTimeout: uploadMs, connectionsCheckingInterval: Math.min(30_000, uploadMs) },
     app,
@@ -138,12 +120,12 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   await apollo.start();
 
   // A list with no origin sends no CORS header at all.
-  app.use(limitArrival(parts.requestMs ?? REQUEST_MS));
+  app.use(arrival(parts.requestMs ?? REQUEST_MS));
   app.use(cors({ origin: config.allowedOrigins }));
   // /graphql has the CSRF protection of Apollo Server instead, which a page of another site can't pass.
   app.use('/files', requireOrigin(config.allowedOrigins));
   app.use(requireKey(config.apiKey));
-  app.use(fileRoutes(files, fileBytes));
+  app.use(fileRoutes(files, fileBytes, uploadMs));
   app.use('/graphql', express.json({ limit: '100kb' }), expressMiddleware(apollo));
   app.use(answerError);
 

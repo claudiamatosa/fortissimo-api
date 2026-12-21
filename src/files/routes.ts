@@ -2,10 +2,14 @@ import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import busboy from 'busboy';
 import { Router } from 'express';
+import { limitArrival } from '../arrival.ts';
 import { type FileStore, TooLarge, TooManyBytes, TooManyWaiting } from './fileStore.ts';
 
-/** Routes for uploads and for the files that jobs made. */
-export function fileRoutes(files: FileStore, fileBytes: number): Router {
+/**
+ * Routes for uploads and for the files that jobs made. An upload that has passed the checks of origin and key gets
+ * `uploadMs` to arrive, in place of the short time of every request.
+ */
+export function fileRoutes(files: FileStore, fileBytes: number, uploadMs: number): Router {
   const router = Router();
 
   router.post('/files', (req, res, next) => {
@@ -27,6 +31,7 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
         .json({ error: 'The uploads that wait for a job or are used by a job hold too many bytes. Try again later.' });
       return;
     }
+    limitArrival(req, res, uploadMs);
     let parser: busboy.Busboy;
     try {
       // One byte more than the limit, so that a file of exactly the limit is not cut short and a larger one is seen.
@@ -94,12 +99,18 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
       }
     });
 
-    // A request that ends before the form does leaves no file, also when the file part was complete.
-    req.on('close', () => {
-      if (req.complete) return;
+    // A request that ends before the form does leaves no file, also when the file part was complete. The socket is
+    // watched too: when it is closed after a response such as 408, the request does not always emit 'close'.
+    let gone = false;
+    const leave = () => {
+      if (gone || req.complete) return;
+      gone = true;
       parser.destroy();
       discard();
-    });
+    };
+    req.on('close', leave);
+    req.socket.once('close', leave);
+    req.once('end', () => req.socket.off('close', leave));
     req.pipe(parser);
   });
 

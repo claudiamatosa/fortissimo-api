@@ -153,7 +153,12 @@ describe('limits-and-failures.md', () => {
   });
 
   it('names every HTTP status that the code can return', () => {
-    const code = [read('src/files/routes.ts'), read('src/graph/access.ts'), read('src/server.ts')].join('\n');
+    const code = [
+      read('src/files/routes.ts'),
+      read('src/graph/access.ts'),
+      read('src/server.ts'),
+      read('src/arrival.ts'),
+    ].join('\n');
     const statuses = new Set(
       [...code.matchAll(/(?:status|answer)\((\d{3})/g), ...code.matchAll(/done\(false, (\d{3})/g)].map(
         (match) => match[1],

@@ -430,6 +430,69 @@ describe('the time that a request may take to arrive', () => {
     socket.destroy();
   });
 
+  /** Sends the head of a request with a body that never ends, and returns the socket and what came back. */
+  function slowRequest(url: string, head: string, body = 'the start of a body') {
+    const { hostname, port } = new URL(url);
+    const socket = connect(Number(port), hostname);
+    let answer = '';
+    socket.on('data', (chunk) => {
+      answer += chunk;
+    });
+    socket.on('error', () => {});
+    const closed = new Promise<number>((resolve) => socket.on('close', () => resolve(Date.now())));
+    socket.write(`${head.replaceAll('HOST', hostname)}\r\nContent-Length: 100000\r\n\r\n${body}`);
+    return { socket, answer: () => answer, closed };
+  }
+  const multipart = 'Content-Type: multipart/form-data; boundary=cut';
+
+  it('responds with 401 to a slow upload without the key, and closes the connection, not holding it for the upload time', async () => {
+    const { url } = await startServer({ apiKey: 'a-long-secret-key' }, { uploadMs: 60_000, requestMs: 60_000 });
+    const started = Date.now();
+    const { socket, answer, closed } = slowRequest(url, `POST /files HTTP/1.1\r\nHost: HOST\r\n${multipart}`);
+
+    const at = await Promise.race([closed, pause(5000).then(() => 0)]);
+    socket.destroy();
+
+    expect(answer()).toMatch(/^HTTP\/1\.1 401/);
+    expect(answer()).toMatch(/connection: close/i);
+    expect(at).toBeGreaterThan(0);
+    expect(at - started).toBeLessThan(5000);
+  });
+
+  it('gives a slow upload with the key the upload time, then ends it with 408, with nothing on disk and the bytes given back', async () => {
+    const key = 'a-long-secret-key';
+    const { url, dataDir } = await startServer(
+      { apiKey: key, maxWaitingBytes: 20 },
+      { uploadMs: 2000, requestMs: 500 },
+    );
+    const { socket, answer, closed } = slowRequest(
+      url,
+      `POST /files HTTP/1.1\r\nHost: HOST\r\nAuthorization: Bearer ${key}\r\n${multipart}`,
+      '--cut\r\nContent-Disposition: form-data; name="file"; filename="a.mp3"\r\n\r\nsound',
+    );
+
+    await pause(1200);
+    expect(answer()).toBe('');
+    await Promise.race([closed, pause(5000)]);
+    socket.destroy();
+
+    expect(answer()).toMatch(/^HTTP\/1\.1 408/);
+    await untilEmpty(dataDir);
+    expect((await upload(url, 'full.mp3', 'x'.repeat(20), { authorization: `Bearer ${key}` })).status).toBe(201);
+  });
+
+  it('closes a request to a route that does not exist with a body that never ends', async () => {
+    const { url } = await startServer({}, { requestMs: 500 });
+    const { socket, answer, closed } = slowRequest(url, 'POST /nothing HTTP/1.1\r\nHost: HOST');
+
+    const at = await Promise.race([closed, pause(5000).then(() => 0)]);
+    socket.destroy();
+
+    // Express waits for the body before it sends 404, so the time limit ends the request first.
+    expect(answer()).toMatch(/^HTTP\/1\.1 (404|408)/);
+    expect(at).toBeGreaterThan(0);
+  });
+
   it('gives an upload more time than the other routes', async () => {
     const { url } = await startServer({}, { uploadMs: 3000, requestMs: 500 });
     const { socket, answer } = rawUpload(url, '', { end: false });

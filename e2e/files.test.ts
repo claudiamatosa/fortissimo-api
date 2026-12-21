@@ -389,3 +389,53 @@ describe('GET /files/:id', () => {
     expect(await response.text()).not.toContain('secret sound');
   });
 });
+
+describe('the time that a request may take to arrive', () => {
+  /** Waits until the server has sent a status line or closed the connection, and returns what it sent. */
+  async function ending(socket: ReturnType<typeof connect>, answer: () => string, timeoutMs = 10_000) {
+    const until = Date.now() + timeoutMs;
+    while (!answer().includes('\r\n') && !socket.destroyed && !socket.readableEnded) {
+      if (Date.now() > until) throw new Error('The server neither responded nor closed the connection.');
+      await pause(20);
+    }
+    return answer();
+  }
+
+  it('ends an upload that takes longer than the limit with 408, and leaves no file and no place', async () => {
+    const { url, dataDir } = await startServer({}, { uploadMs: 1000, waitingFiles: 1 });
+    const { socket, answer } = rawUpload(url, ' and more, slowly', { end: false });
+    socket.on('end', () => socket.destroy());
+
+    expect(await ending(socket, answer)).toMatch(/^HTTP\/1\.1 408/);
+    socket.destroy();
+
+    await untilEmpty(dataDir);
+    expect((await upload(url, 'song.mp3')).status).toBe(201);
+  });
+
+  it('ends a request to /graphql that takes longer than the limit of the other routes with 408', async () => {
+    const { url } = await startServer({}, { requestMs: 500 });
+    const { hostname, port } = new URL(url);
+    const socket = connect(Number(port), hostname);
+    let answer = '';
+    socket.on('data', (chunk) => {
+      answer += chunk;
+    });
+    socket.on('error', () => {});
+    socket.write(
+      `POST /graphql HTTP/1.1\r\nHost: ${hostname}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"query":`,
+    );
+
+    expect(await ending(socket, () => answer)).toMatch(/^HTTP\/1\.1 408/);
+    socket.destroy();
+  });
+
+  it('gives an upload more time than the other routes', async () => {
+    const { url } = await startServer({}, { uploadMs: 3000, requestMs: 500 });
+    const { socket, answer } = rawUpload(url, '', { end: false });
+
+    await pause(1500);
+    expect(answer()).toBe('');
+    socket.destroy();
+  });
+});

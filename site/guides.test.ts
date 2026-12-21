@@ -162,7 +162,7 @@ describe('limits-and-failures.md', () => {
     // The status of an error in Express is 4xx or 500: a body that is not JSON, or one that is too large.
     for (const status of ['400', '413', '500']) statuses.add(status);
 
-    expect([...statuses].sort()).toEqual(['201', '400', '401', '403', '404', '413', '429', '500', '507']);
+    expect([...statuses].sort()).toEqual(['201', '400', '401', '403', '404', '408', '413', '429', '500', '507']);
     for (const status of statuses) expect(limits, status).toMatch(new RegExp(`\\b${status}\\b`));
   });
 

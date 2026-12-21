@@ -116,7 +116,7 @@ A job may run for `MAX_JOB_MINUTES`, 120 by default. A job that runs longer, suc
   }
   ```
 
-  Set the request body limit of the proxy to at least 200 MB, or uploads end with an error of the proxy before they reach the server.
+  Set the request body limit of the proxy to at least 200 MB, and the time limit of a request of the proxy, if it has one, to at least 60 minutes, or uploads end with an error of the proxy before they reach the server. The server gives an upload 60 minutes to arrive, and any other request 5 minutes, as [Limits and failures](limits-and-failures.md) lists.
 - The container runs as the user `node` (uid 1000), the file system is read only except the volumes and `/tmp`, all capabilities are dropped and the container can't gain privileges.
 - A file that is uploaded is never trusted. ffmpeg runs without a shell and reads only files of known sound formats. When a job ends, also by a cancel, by the time limit, by a crash of the thread of the job or by a stop of the server, every program that the job started, such as ffmpeg, is ended.
 

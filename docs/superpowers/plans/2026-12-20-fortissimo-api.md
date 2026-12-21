@@ -73,7 +73,7 @@ const MOST_QUARTERS: number;
 type XmlParser = { parse(text: string): Document; serialize(document: Document): string };
 ```
 
-**`@claudiamatosa/homr-web/node`** (`../homr-web`) must export `createReader`, `MODELS`, `ReadError` with the same types as the browser entry, taking files as `{ name: string; bytes: Uint8Array }[]`, reading PDFs and pictures, on `worker_threads` and `onnxruntime-node` with the float32 segmentation model.
+**`@claudiamatosa/homr-web/node`** (`../homr-web`) exports `createReader`, `MODELS`, `ReadError` with the same types as the browser entry, without the `providers` and `assets` options. Files are `Blob`s: give it `await openAsBlob(file.path)` from `node:fs`, which reads a file as it is needed. It reads PDFs and pictures in a `worker_threads` thread on `onnxruntime-node`, and needs `onnxruntime-node` 1.31.1 and `@napi-rs/canvas` 1.2.1 installed beside it, as they are optional peer dependencies.
 
 If a name above turns out different in those plans, change this plan first, then build.
 

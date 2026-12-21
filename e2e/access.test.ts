@@ -399,6 +399,35 @@ describe('errors', () => {
     expect(lines[0]).not.toContain('SECRET');
   });
 
+  it('of the server in a resolver over the socket have one line in the log, without the query', async () => {
+    const lines = captureLog();
+    const { url } = await startServer({ sandbox: false, maxQueue: 1.5 });
+    const client = createClient({
+      url: `${url.replace('http', 'ws')}/graphql`,
+      webSocketImpl: WebSocket,
+      retryAttempts: 0,
+    });
+
+    const result = await new Promise<unknown>((resolve, reject) => {
+      client.subscribe(
+        {
+          query: 'query SECRET_NAME { SECRET_ALIAS: limits { queue } }',
+          // A variable that the query does not declare is ignored, and is not logged either.
+          variables: { SECRET: 'SECRET' },
+          operationName: 'SECRET_NAME',
+        },
+        { next: resolve, error: reject, complete: () => {} },
+      );
+    }).finally(() => client.dispose());
+
+    expect(JSON.stringify(result)).toContain('errors');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(
+      'A GraphQL query over the socket ended with INTERNAL_SERVER_ERROR in the field limits: GraphQLError',
+    );
+    expect(lines[0]).not.toContain('SECRET');
+  });
+
   it('give a body that cannot be read as JSON a short response without a stack', async () => {
     const { url } = await startServer({ sandbox: false });
 

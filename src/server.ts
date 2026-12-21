@@ -22,7 +22,7 @@ import { openFileStore } from './files/fileStore.ts';
 import { fileRoutes } from './files/routes.ts';
 import { hasKey, originAllowed, requireKey, requireOrigin } from './graph/access.ts';
 import { aliasLimit } from './graph/aliasLimit.ts';
-import { logFaults } from './graph/logFaults.ts';
+import { logFaults, socketFaults } from './graph/logFaults.ts';
 import { createResolvers } from './graph/resolvers.ts';
 import { typeDefs } from './graph/schema.ts';
 import { createQueue, type Run } from './jobs/queue.ts';
@@ -120,6 +120,8 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
       schema,
       // graphql-ws validates apart from Apollo Server, with the same rules as Apollo Server below.
       validate: (schema, document) => validate(schema, document, [...specifiedRules, aliasLimit]),
+      // A fault in a resolver has one line in the log, as over HTTP (see logFaults.ts).
+      ...socketFaults(),
       // The key of a socket comes in the first message, because a browser can't set a header on a socket.
       onConnect: ({ connectionParams }) =>
         config.apiKey === undefined || hasKey(connectionParams?.authorization, config.apiKey),

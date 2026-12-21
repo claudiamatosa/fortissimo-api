@@ -115,7 +115,7 @@ export type Limits = {
   queue: Scalars['Int']['output'];
   /** The longest music that can be turned into a score, in seconds. */
   seconds: Scalars['Int']['output'];
-  /** The most bytes that all the uploads waiting for a job can hold together. An upload that would pass it is refused with the status `507`. It is a Float because it can be larger than a 32-bit integer. */
+  /** The most bytes that all the uploads that wait for a job or are used by a job that has not ended can hold together. An upload that would pass it is refused with the status `507`. It is a Float because it can be larger than a 32-bit integer. */
   waitingBytes: Scalars['Float']['output'];
 };
 

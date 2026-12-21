@@ -443,7 +443,7 @@ type Limits {
   keepMinutes: Int!
 
   """
-  The most bytes that all the uploads waiting for a job can hold together. An upload that would pass it is refused with the status `507`. It is a Float because it can be larger than a 32-bit integer.
+  The most bytes that all the uploads that wait for a job or are used by a job that has not ended can hold together. An upload that would pass it is refused with the status `507`. It is a Float because it can be larger than a 32-bit integer.
   """
   waitingBytes: Float!
 }

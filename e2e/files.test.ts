@@ -3,7 +3,9 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeServers, graphql, startServer, upload, uploaded, waitForState } from './server.ts';
+import { closeServers, graphql, startServer, transcribe, upload, uploaded, waitForState } from './server.ts';
+
+const CANCEL = 'mutation($id: ID!) { cancelJob(id: $id) { id state } }';
 
 afterEach(closeServers);
 
@@ -270,7 +272,7 @@ describe('the bytes of the uploads that wait for a job', () => {
     expect((await upload(url, 'big.mp3', 'x'.repeat(11))).status).toBe(413);
   });
 
-  it('accepts an upload again after a job takes a file', async () => {
+  it('accepts an upload again once the job that took a file has ended', async () => {
     const { url } = await startServer(small);
     const first = await uploaded(url, 'one.mp3');
     expect((await upload(url, 'two.mp3', 'x'.repeat(16))).status).toBe(507);
@@ -281,6 +283,33 @@ describe('the bytes of the uploads that wait for a job', () => {
     await waitForState(url, started.data.transcribeRecording.id, ['DONE']);
 
     expect((await upload(url, 'three.mp3', 'x'.repeat(16))).status).toBe(201);
+  });
+
+  // Each way a job can end gives the bytes of the upload back; until then they count, while the job waits or runs.
+  it.each([
+    ['DONE', 'song.mp3', undefined],
+    ['FAILED', 'fail-no-melody.mp3', undefined],
+    ['CANCELLED while it runs', 'slow.mp3', 'RUNNING'],
+    ['CANCELLED while it waits', 'song.mp3', 'QUEUED'],
+  ])('counts the bytes of an upload until the job that took it ends as %s', async (_name, name, cancelWhen) => {
+    const { url } = await startServer(small);
+    // A job that runs first, so that the job of the test can wait.
+    const first = cancelWhen === 'QUEUED' ? await transcribe(url, 'slow.mp3') : undefined;
+    if (first) await waitForState(url, first, ['RUNNING']);
+    const upload15 = await upload(url, name, 'x'.repeat(15));
+    const { id: file } = (await upload15.json()) as { id: string };
+    const started = await graphql(url, 'mutation($file: ID!) { transcribeRecording(file: $file) { id } }', { file });
+    const job = started.data.transcribeRecording.id;
+    if (cancelWhen) await waitForState(url, job, [cancelWhen]);
+
+    // 15 of the 20 bytes are held while the job has not ended.
+    if (cancelWhen) expect((await upload(url, 'two.mp3', 'x'.repeat(10))).status).toBe(507);
+    if (cancelWhen) await graphql(url, CANCEL, { id: job });
+    await waitForState(url, job, ['DONE', 'FAILED', 'CANCELLED']);
+
+    // 15 + 14 would pass the limit, so this fits only once the 15 bytes are given back. The slow job holds 5.
+    expect((await upload(url, 'three.mp3', 'x'.repeat(14))).status).toBe(201);
+    if (first) await graphql(url, CANCEL, { id: first });
   });
 
   it('accepts an upload again after the keep time has passed', async () => {

@@ -9,7 +9,7 @@ export interface Config {
   keepMinutes: number;
   /** Jobs that may wait for a turn (MAX_QUEUE). */
   maxQueue: number;
-  /** Bytes of all uploads that wait for a job, together (MAX_WAITING_BYTES). */
+  /** Bytes of all the uploads that wait for a job or are used by a job that has not ended, together (MAX_WAITING_BYTES). */
   maxWaitingBytes: number;
   /** Minutes a job may run before it ends as FAILED with `failed` (MAX_JOB_MINUTES). */
   maxJobMinutes: number;

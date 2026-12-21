@@ -24,7 +24,7 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
       res
         .status(507)
         .set('Connection', 'close')
-        .json({ error: 'The uploads that wait for a job hold too many bytes. Try again later.' });
+        .json({ error: 'The uploads that wait for a job or are used by a job hold too many bytes. Try again later.' });
       return;
     }
     let parser: busboy.Busboy;

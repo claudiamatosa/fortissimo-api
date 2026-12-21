@@ -238,14 +238,14 @@ describe('uploads that wait for a job', () => {
       expect(store.waitingBytes()).toBe(50);
     });
 
-    it('goes down when a job takes an upload', async () => {
+    it('stays up when a job takes an upload, because the upload is on disk until the job ends', async () => {
       store = await openFileStore(dir, { maxBytes: 100 });
       const a = await store.add('a', bytesOf(30), 100);
       await store.add('b', bytesOf(20), 100);
 
       store.take([a.id]);
 
-      expect(store.waitingBytes()).toBe(20);
+      expect(store.waitingBytes()).toBe(50);
     });
 
     it('goes down when an upload expires', async () => {
@@ -267,15 +267,27 @@ describe('uploads that wait for a job', () => {
       expect(store.waitingBytes()).toBe(0);
     });
 
-    it('does not go down when an upload that a job took is removed', async () => {
+    it('goes down when an upload that a job took is removed, which the queue does when the job ends, and once only', async () => {
       store = await openFileStore(dir, { maxBytes: 100 });
       const a = await store.add('a', bytesOf(30), 100);
       await store.add('b', bytesOf(20), 100);
       store.take([a.id]);
 
       await store.remove([a.id]);
+      await store.remove([a.id]);
 
       expect(store.waitingBytes()).toBe(20);
+    });
+
+    it('does not let an upload that a job took expire', async () => {
+      store = await openFileStore(dir, { keepMinutes: 5, maxBytes: 100 });
+      const a = await store.add('a', bytesOf(30), 100);
+      store.take([a.id]);
+
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+      expect(store.waitingBytes()).toBe(30);
+      expect(store.get(a.id)).toBeDefined();
     });
 
     it('does not count a file made by the server', async () => {
@@ -287,7 +299,7 @@ describe('uploads that wait for a job', () => {
       expect(store.fullBytes()).toBe(false);
     });
 
-    it('is full when the uploads that wait reach the limit, until one leaves', async () => {
+    it('is full when the uploads reach the limit, also once a job has taken them, until they are removed', async () => {
       store = await openFileStore(dir, { maxBytes: 50 });
       const a = await store.add('a', bytesOf(50), 100);
 
@@ -295,6 +307,8 @@ describe('uploads that wait for a job', () => {
       await expect(store.add('b', bytesOf(1), 100)).rejects.toBeInstanceOf(TooManyBytes);
 
       store.take([a.id]);
+      expect(store.fullBytes()).toBe(true);
+      await store.remove([a.id]);
       expect(store.fullBytes()).toBe(false);
     });
 

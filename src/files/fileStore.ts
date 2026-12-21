@@ -23,13 +23,19 @@ export interface FileStore {
   /** Undefined for anything not issued by add or addBytes. */
   get(id: string): StoredFile | undefined;
   remove(ids: string[]): Promise<void>;
-  /** A job has taken these uploads, so they no longer expire and no longer count as waiting. */
+  /**
+   * A job has taken these uploads, so they no longer expire and no longer hold a place. The bytes still count until
+   * they are removed, which the queue does when the job ends, because the files are on disk until then.
+   */
   take(ids: string[]): void;
   /** True when as many uploads wait for a job as the store allows. */
   full(): boolean;
-  /** True when the uploads that wait for a job, and those that arrive, have reached the limit in bytes. */
+  /** True when the bytes that `waitingBytes` counts have reached the limit. */
   fullBytes(): boolean;
-  /** The bytes of the uploads that wait for a job, and of those that arrive. A result is not counted. */
+  /**
+   * The bytes of the uploads that wait for a job or are used by a job that has not ended, and of those that arrive. A
+   * result is not counted.
+   */
   waitingBytes(): number;
   /** Clears the timers. The files stay on disk until the next start. */
   close(): Promise<void>;
@@ -40,7 +46,10 @@ export interface StoreOptions {
   keepMinutes?: number;
   /** The most uploads that may wait for a job at once. Without it, there is no limit. */
   waiting?: number;
-  /** The most bytes that the uploads waiting for a job may hold together. Without it, there is no limit. */
+  /**
+   * The most bytes that the uploads that wait for a job or are used by a job that has not ended may hold together.
+   * Without it, there is no limit.
+   */
   maxBytes?: number;
 }
 
@@ -53,7 +62,7 @@ export class TooManyWaiting extends Error {
 
 export class TooManyBytes extends Error {
   constructor(limitBytes: number) {
-    super(`The uploads that wait for a job already hold ${limitBytes} bytes.`);
+    super(`The uploads that wait for a job or are used by a job already hold ${limitBytes} bytes.`);
     this.name = 'TooManyBytes';
   }
 }
@@ -75,8 +84,11 @@ export async function openFileStore(dir: string, options: StoreOptions = {}): Pr
   // Uploads that no job has taken, each with the timer that deletes it. A place is held while the upload is written.
   const waiting = new Map<string, NodeJS.Timeout | undefined>();
   let places = 0;
-  // Bytes of the uploads that wait, plus the bytes already written of those that arrive. A chunk is counted before it is
-  // written, in one step with the check, so that uploads at the same moment can't together pass the limit.
+  // Uploads that a job has taken, which hold bytes but no place, until they are removed.
+  const taken = new Set<string>();
+  // Bytes of the uploads that wait or are taken, plus the bytes already written of those that arrive. A chunk is
+  // counted before it is written, in one step with the check, so that uploads at the same moment can't together pass
+  // the limit.
   let held = 0;
 
   const release = (id: string) => {
@@ -102,6 +114,8 @@ export async function openFileStore(dir: string, options: StoreOptions = {}): Pr
       if (waiting.has(id)) {
         release(id);
         places--;
+        held -= file.bytes;
+      } else if (taken.delete(id)) {
         held -= file.bytes;
       }
       await rm(file.path, { force: true });
@@ -167,7 +181,7 @@ export async function openFileStore(dir: string, options: StoreOptions = {}): Pr
         if (!waiting.has(id)) continue;
         release(id);
         places--;
-        held -= issued.get(id)?.bytes ?? 0;
+        taken.add(id);
       }
     },
 

@@ -17,7 +17,8 @@ services:
       KEEP_MINUTES: ${KEEP_MINUTES:-}
       # Jobs that may wait while another runs. Unset means 10.
       MAX_QUEUE: ${MAX_QUEUE:-}
-      # Bytes that all the uploads waiting for a job may hold together, at least 209715200 (200 MB). Unset means 2 GiB.
+      # Bytes that all the uploads that wait for a job or are used by a job that has not ended may hold together, at least
+      # 209715200 (200 MB). Unset means 2 GiB.
       MAX_WAITING_BYTES: ${MAX_WAITING_BYTES:-}
       # Minutes that a job may run before it ends as FAILED, at least 1. Unset means 120.
       MAX_JOB_MINUTES: ${MAX_JOB_MINUTES:-}
@@ -26,8 +27,9 @@ services:
     volumes:
       # The models, 438 MB, downloaded on the first job and kept between runs.
       - models:/models
-      # Uploads and results, on disk. The server empties the folder when it starts. Waiting uploads stay for KEEP_MINUTES and
-      # hold at most MAX_WAITING_BYTES together (2 GiB by default), so the folder holds that much, plus results. Disk is not counted in mem_limit.
+      # Uploads and results, on disk. The server empties the folder when it starts. The uploads that wait for a job or are
+      # used by a job that has not ended hold at most MAX_WAITING_BYTES together (2 GiB by default), so the folder holds
+      # that much, plus results. Disk is not counted in mem_limit.
       - data:/data
     tmpfs:
       # Nothing was written here during a recording of 10 minutes or a sheet music job (du showed 0 MB), so it is small.

@@ -11,7 +11,7 @@ const folder = process.env.REAL_FILES;
 const modelsDir = resolve(readConfig(process.env).modelsDir);
 const AUDIO = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm', '.mp4']);
 const songs = folder ? readdirSync(join(folder, 'songs')).filter((name) => AUDIO.has(extname(name).toLowerCase())) : [];
-const MB = 1024 * 1024;
+const MiB = 1024 * 1024;
 
 /** Each thread shows as a message port among the active resources. */
 const threads = () => process.getActiveResourcesInfo().filter((name) => name === 'MessagePort').length;
@@ -26,10 +26,10 @@ function children(): string[] {
   }
 }
 
-/** The memory of this process after a collection, in MB. */
+/** The memory of this process after a collection, in MiB. */
 function memory(): number {
   (globalThis as { gc?: () => void }).gc?.();
-  return Math.round(process.memoryUsage().rss / MB);
+  return Math.round(process.memoryUsage().rss / MiB);
 }
 
 describe.skipIf(!folder)('the recording engine on the songs in REAL_FILES', () => {
@@ -53,7 +53,7 @@ describe.skipIf(!folder)('the recording engine on the songs in REAL_FILES', () =
         const reached = new Map<string, number>();
         let peak = 0;
         const watch = setInterval(() => {
-          peak = Math.max(peak, process.memoryUsage().rss / MB);
+          peak = Math.max(peak, process.memoryUsage().rss / MiB);
         }, 100);
 
         const onUpdate = (update: EngineUpdate) => {
@@ -71,7 +71,7 @@ describe.skipIf(!folder)('the recording engine on the songs in REAL_FILES', () =
         const marks = [['decode', 0] as const, ...STEPS.map((step) => [step, reached.get(step) ?? ended] as const)];
         const seconds = marks.map(([step, at], i) => `${step} ${((marks[i + 1]?.[1] ?? ended) - at).toFixed(1)} s`);
         console.log(
-          `${name}, job ${job}: ${seconds.join(', ')}; ${ended.toFixed(1)} s in all; peak ${Math.round(peak)} MB, ${after} MB after`,
+          `${name}, job ${job}: ${seconds.join(', ')}; ${ended.toFixed(1)} s in all; peak ${Math.round(peak)} MiB, ${after} MiB after`,
         );
 
         expect([...reached.keys()]).toEqual([...STEPS]);

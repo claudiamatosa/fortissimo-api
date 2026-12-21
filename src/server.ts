@@ -55,7 +55,7 @@ export interface RunningServer {
 }
 
 /**
- * The request as the log names it: the method and the pattern of the route that matched, such as `POST /files`, never
+ * The request as it is written in the log: the method and the pattern of the route that matched, such as `POST /files`, never
  * the path, which a client chooses.
  */
 const requestOf = (req: Request): string => {

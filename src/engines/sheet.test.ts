@@ -11,6 +11,7 @@ import { JSDOM } from 'jsdom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredFile } from '../files/fileStore.ts';
 import { describeError } from '../log.ts';
+import { captureLog } from '../test/log.ts';
 import { tempDir } from '../test/tempDir.ts';
 import type { Model } from './models.ts';
 import { type SheetParts, sheetEngine } from './sheet.ts';
@@ -415,8 +416,9 @@ describe('sheetEngine', () => {
     });
 
     describe('a file that can not be measured', () => {
-      it('fails as failed, with the error as cause and one warning, when the size can not be read (EACCES)', async () => {
+      it('fails as failed, with the error as cause and one line in the log, when the size can not be read (EACCES)', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const lines = captureLog();
         const closed = join(dir, 'closed-folder');
         await mkdir(closed, { recursive: true });
         await writeFile(join(closed, 'score.pdf'), '%PDF-1.7');
@@ -429,18 +431,21 @@ describe('sheetEngine', () => {
           expect(error).toBeInstanceOf(EngineError);
           expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
           expect(events).toEqual([]);
-          expect(warn).toHaveBeenCalledTimes(1);
-          expect(String(warn.mock.calls[0])).toContain('EACCES');
+          expect(warn).not.toHaveBeenCalled();
+          expect(lines).toHaveLength(1);
+          expect(lines[0]).toContain('EACCES');
         } finally {
           await chmod(closed, 0o700);
         }
       });
 
-      it('does not warn for a file that is not there', async () => {
+      it('logs nothing for a file that is not there', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const lines = captureLog();
         const { parts } = fakeParts();
         await sheetEngine('/models', parts)([stored(join(dir, 'gone-too.pdf'))], () => {}, never).catch(() => {});
         expect(warn).not.toHaveBeenCalled();
+        expect(lines).toEqual([]);
       });
     });
 
@@ -571,8 +576,9 @@ describe('sheetEngine', () => {
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
     });
 
-    it('closes both when a close fails, and does not hide the error of the job', async () => {
+    it('closes both when a close fails, logs one line for each, and does not hide the error of the job', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const lines = captureLog();
       const { parts, events } = fakeParts({
         read: async () => {
           throw new ReadError('no-music', 'No music.');
@@ -586,7 +592,11 @@ describe('sheetEngine', () => {
       });
       expect(await reasonOf(sheetEngine('/models', parts)([first], () => {}, never))).toBe('no-music');
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
-      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn).not.toHaveBeenCalled();
+      expect(lines).toEqual([
+        expect.stringContaining('Something could not be closed: Error: an unexpected error'),
+        expect.stringContaining('Something could not be closed: Error: an unexpected error'),
+      ]);
     });
 
     it('does not fail a job that succeeded because a close failed', async () => {

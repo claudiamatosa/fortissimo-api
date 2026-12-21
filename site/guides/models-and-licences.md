@@ -72,17 +72,17 @@ The code and the model of Basic Pitch are licensed under the Apache License 2.0,
 
 ### HTDemucs
 
-The file that the server downloads, at the pinned address (`timcsy/demucs-web-onnx`), is a conversion of the HTDemucs weights of Meta to ONNX, made by a third party. The page of the file, https://huggingface.co/timcsy/demucs-web-onnx/tree/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d, has no model card and no licence. A conversion carries the terms of the original weights.
+The file that the server downloads, at the pinned address (`timcsy/demucs-web-onnx`), is a conversion of the HTDemucs weights of Meta to ONNX, made by a third party. The page of the file, https://huggingface.co/timcsy/demucs-web-onnx/tree/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d, has no model card and no licence. No terms for the conversion are given on the page, so the only known terms are those of the original weights.
 
 The code of Demucs, at https://github.com/facebookresearch/demucs (now archived), is licensed under the MIT licence. In issue 327 of that repository, [License of pre-trained models](https://github.com/facebookresearch/demucs/issues/327), the author of Demucs wrote on 23 May 2022:
 
 > The model weights are not covered by the MIT license, and are provided only for scientific purposes.
 
-This is the text in the README of the maintained fork, https://github.com/adefossez/demucs, as read on 21 December 2026:
+This is the text in the README of the fork by the author of Demucs, https://github.com/adefossez/demucs, as read on 21 December 2026:
 
 > The license of the weights is not clear: MusDB contains some data that were only usable for research purpose. I sadly cannot help granting a license, both coming from Meta custom data, or from the original MusDB data.
 
-If you run the server, you decide for yourself whether your use fits these terms. A replacement for this model is planned.
+If you run the server, you decide for yourself whether your use fits these terms. This model may be replaced in a later version.
 
 The program that runs the model, the package `demucs-web` 1.0.2, is licensed under the MIT licence.
 

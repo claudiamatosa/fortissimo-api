@@ -7,7 +7,7 @@ import { wordsOnPages } from '@claudiamatosa/fortissimo-core/sheet/recognise';
 import { createReader, MODELS, ReadError } from '@claudiamatosa/homr-web/node';
 import { JSDOM } from 'jsdom';
 import type { StoredFile } from '../files/fileStore.ts';
-import { describeError, SERVER_FAULTS } from '../log.ts';
+import { describeError, log, SERVER_FAULTS } from '../log.ts';
 import { modelPath } from './models.ts';
 import { openError as openUploadError } from './serverFault.ts';
 import { telemetryIsOff } from './telemetry.ts';
@@ -100,7 +100,7 @@ async function closeAll(closers: (() => unknown)[]): Promise<void> {
     try {
       await close();
     } catch (error) {
-      console.warn(`Something could not be closed: ${describeError(error)}`);
+      log(`Something could not be closed: ${describeError(error)}`);
     }
   }
 }

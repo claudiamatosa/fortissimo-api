@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureLog } from '../test/log.ts';
 import { tempDir } from '../test/tempDir.ts';
 import { decode, FORMATS, framesFor, isRecordingFormat, knownDuration } from './decode.ts';
 
@@ -279,8 +280,10 @@ describe('decode', () => {
       return path;
     }
     let warn: ReturnType<typeof vi.spyOn>;
+    let lines: string[];
     beforeEach(() => {
       warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      lines = captureLog();
     });
     afterEach(() => {
       delete process.env.FFPROBE_PATH;
@@ -288,7 +291,7 @@ describe('decode', () => {
       vi.restoreAllMocks();
     });
 
-    it('fails as failed, with the error as cause and one warning, for an upload that can not be opened (EACCES)', async () => {
+    it('fails as failed, with the error as cause and one line in the log, for an upload that can not be opened (EACCES)', async () => {
       const locked = join(dir, 'locked.mp3');
       await copyFile(fixture('tone.mp3'), locked);
       await chmod(locked, 0o000);
@@ -296,17 +299,19 @@ describe('decode', () => {
         const error = await failure(decode(locked, never));
         expect(error).toBeInstanceOf(EngineError);
         expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(String(warn.mock.calls[0])).toContain('EACCES');
+        expect(warn).not.toHaveBeenCalled();
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('EACCES');
         expect(children()).toEqual([]);
       } finally {
         await chmod(locked, 0o600);
       }
     });
 
-    it('fails as unsupported, without a warning, for an upload that is not there, as sheet music fails as unreadable', async () => {
+    it('fails as unsupported, without a line in the log, for an upload that is not there, as sheet music fails as unreadable', async () => {
       expect(await reasonOf(decode(join(dir, 'gone.mp3'), never))).toBe('unsupported');
       expect(warn).not.toHaveBeenCalled();
+      expect(lines).toEqual([]);
     });
 
     it('fails as failed for an ffprobe that can not be started (EACCES)', async () => {

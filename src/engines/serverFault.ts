@@ -1,4 +1,5 @@
 import { EngineError, type FailureReason } from '@claudiamatosa/fortissimo-core/engine/types';
+import { log } from '../log.ts';
 
 /** The text code of a Node error, such as `EACCES`, or undefined. */
 export const codeOf = (error: unknown): string | undefined => {
@@ -8,11 +9,11 @@ export const codeOf = (error: unknown): string | undefined => {
 
 /**
  * The error for a fault of the server and not of the file, such as no permission, no room, no memory or a program that
- * can't be started: `failed`, with the error as the cause, and a warning with the code only, never with what a file
+ * can't be started: `failed`, with the error as the cause, and a line in the log with the code only, never with what a file
  * holds.
  */
 export function serverFault(error: unknown, what: string): EngineError {
-  console.warn(`${what}: ${codeOf(error) ?? 'unknown error'}`);
+  log(`${what}: ${codeOf(error) ?? 'unknown error'}`);
   const failure = new EngineError('failed', `${what}.`);
   failure.cause = error;
   return failure;

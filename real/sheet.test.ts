@@ -13,7 +13,7 @@ import type { SheetResult } from '../src/jobs/types.ts';
 
 const folder = process.env.REAL_FILES;
 const modelsDir = resolve(readConfig(process.env).modelsDir);
-const MB = 1024 * 1024;
+const MiB = 1024 * 1024;
 
 /**
  * What each saved reading of core (`src/sheet/readings` of fortissimo-core) must give, as `readings.test.ts` of core
@@ -70,10 +70,10 @@ function children(): string[] {
   }
 }
 
-/** The memory of this process after a collection, in MB. */
+/** The memory of this process after a collection, in MiB. */
 function memory(): number {
   (globalThis as { gc?: () => void }).gc?.();
-  return Math.round(process.memoryUsage().rss / MB);
+  return Math.round(process.memoryUsage().rss / MiB);
 }
 
 const stored = (path: string): StoredFile => ({ id: path, name: path, bytes: statSync(path).size, path });
@@ -104,7 +104,7 @@ async function runJob(label: string, files: StoredFile[]): Promise<Measured> {
   const reached = new Map<string, number>();
   let peak = 0;
   const watch = setInterval(() => {
-    peak = Math.max(peak, process.memoryUsage().rss / MB);
+    peak = Math.max(peak, process.memoryUsage().rss / MiB);
   }, 100);
   const onUpdate = (update: EngineUpdate) => {
     if (!reached.has(update.step)) reached.set(update.step, (performance.now() - started) / 1000);
@@ -119,7 +119,7 @@ async function runJob(label: string, files: StoredFile[]): Promise<Measured> {
   const marks = SHEET_STEPS.map((step) => [step, reached.get(step) ?? ended] as const);
   const seconds = marks.map(([step, at], i) => `${step} ${((marks[i + 1]?.[1] ?? ended) - at).toFixed(1)} s`);
   console.log(
-    `${label}: ${seconds.join(', ')}; ${ended.toFixed(1)} s in all; peak ${Math.round(peak)} MB, ${after} MB after`,
+    `${label}: ${seconds.join(', ')}; ${ended.toFixed(1)} s in all; peak ${Math.round(peak)} MiB, ${after} MiB after`,
   );
   if (result.kind !== 'sheet') throw new Error('Expected a sheet result.');
   return { result, reached, ended, peak, after };
@@ -222,7 +222,7 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
   });
 
   describe('the output of a job', () => {
-    /** The two pages with a wrong offset of the cross-reference table: PDF.js still opens the file, and warns by default. */
+    /** The two pages with a wrong offset of the cross-reference table: PDF.js still opens the file, and prints a warning by default. */
     const misplacedTable = async () => {
       const text = readFileSync(filesOf('two-pages')[0].path).toString('latin1');
       const changed = text.replace('startxref\n40596', 'startxref\n40000');
@@ -246,22 +246,23 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
       expect(lines).toEqual(expect.arrayContaining(['out', 'err']));
     });
 
-    it.skipIf(!hasTwoPages)(
-      'writes nothing but log lines of the server for a PDF that PDF.js warns about',
-      async () => {
-        const path = await misplacedTable();
-        let result: unknown;
-        const lines = await written(async () => {
-          result = await runInThread('real', modelsDir)(
-            { kind: 'sheet', files: [stored(path)] },
-            () => {},
-            new AbortController().signal,
-          );
-        });
-        expect(result).toMatchObject({ kind: 'sheet' });
-        expect(lines.filter((line) => !LOG_LINE.test(line))).toEqual([]);
-      },
-    );
+    it.each([
+      ['a PDF that makes PDF.js print a warning', async () => (hasTwoPages ? [stored(await misplacedTable())] : [])],
+      ['the pictures of a scan, which Tesseract.js reads', async () => filesOf('eccles-sonata-scan')],
+    ])('writes nothing but log lines of the server for %s', async (_name, files) => {
+      const given = await files();
+      if (given.length === 0) return;
+      let result: unknown;
+      const lines = await written(async () => {
+        result = await runInThread('real', modelsDir)(
+          { kind: 'sheet', files: given },
+          () => {},
+          new AbortController().signal,
+        );
+      });
+      expect(result).toMatchObject({ kind: 'sheet' });
+      expect(lines.filter((line) => !LOG_LINE.test(line))).toEqual([]);
+    });
   });
 
   describe('files that are not sheet music', () => {
@@ -296,6 +297,15 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
       } finally {
         await chmod(path, 0o600);
       }
+    });
+
+    it('fails as unreadable for a folder in the place of a file, and leaves nothing running', async () => {
+      const path = join(odd, 'a-folder.pdf');
+      await mkdir(path, { recursive: true });
+      const before = threads();
+      const error = await runJob('a-folder.pdf', [stored(path)]).catch((e: unknown) => e);
+      expect(error).toMatchObject({ reason: 'unreadable' });
+      expectNothingRunning(before);
     });
 
     it.each([

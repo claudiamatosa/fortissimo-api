@@ -218,6 +218,49 @@ describe('the origin of the socket', () => {
   });
 });
 
+describe('the origin of a request for /files', () => {
+  const allowed = ['https://app.example'];
+
+  it.each([
+    ['none is listed', []],
+    ['another is listed', allowed],
+  ])('responds with 403 to an upload from a page of another site when %s, and stores nothing', async (_name, list) => {
+    const { url, dataDir } = await startServer({ allowedOrigins: list });
+
+    const response = await upload(url, 'song.mp3', 'sound', { origin: 'https://evil.example' });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: expect.any(String) });
+    expect(await readdir(`${dataDir}/files`)).toEqual([]);
+  });
+
+  it('responds with 403 to an upload from another site also when the key is right', async () => {
+    const { url, dataDir } = await startServer({ allowedOrigins: allowed, apiKey: KEY });
+
+    const response = await upload(url, 'song.mp3', 'sound', { origin: 'https://evil.example', ...bearer(KEY) });
+
+    expect(response.status).toBe(403);
+    expect(await readdir(`${dataDir}/files`)).toEqual([]);
+  });
+
+  it('stores an upload from a listed origin, from the origin of the server and without Origin', async () => {
+    const { url } = await startServer({ allowedOrigins: allowed });
+
+    expect((await upload(url, 'a.mp3', 'sound', { origin: 'https://app.example' })).status).toBe(201);
+    expect((await upload(url, 'b.mp3', 'sound', { origin: url })).status).toBe(201);
+    expect((await upload(url, 'c.mp3')).status).toBe(201);
+  });
+
+  it('responds with 403 to a download from another site, and serves a listed origin', async () => {
+    const { url } = await startServer({ allowedOrigins: allowed });
+    const id = '3f1c0f0e-0000-4000-8000-000000000000';
+
+    expect((await send(url, 'GET', `/files/${id}`, { origin: 'https://evil.example' })).status).toBe(403);
+    expect((await send(url, 'GET', `/files/${id}`, { origin: 'https://app.example' })).status).toBe(404);
+    expect((await send(url, 'GET', `/files/${id}`, {})).status).toBe(404);
+  });
+});
+
 describe('the sandbox', () => {
   const html = { accept: 'text/html' };
 

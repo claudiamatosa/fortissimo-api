@@ -14,7 +14,7 @@ import { WebSocketServer } from 'ws';
 import type { Config } from './config.ts';
 import { openFileStore } from './files/fileStore.ts';
 import { fileRoutes } from './files/routes.ts';
-import { hasKey, requireKey } from './graph/access.ts';
+import { hasKey, originAllowed, requireKey, requireOrigin } from './graph/access.ts';
 import { createResolvers } from './graph/resolvers.ts';
 import { typeDefs } from './graph/schema.ts';
 import { createQueue, type Run } from './jobs/queue.ts';
@@ -35,15 +35,6 @@ export interface Parts {
 export interface RunningServer {
   url: string;
   close(): Promise<void>;
-}
-
-/** True when the host of the origin is the host that the request was sent to. */
-function sameHost(origin: string, host: string | undefined): boolean {
-  try {
-    return host !== undefined && new URL(origin).host === host;
-  } catch {
-    return false;
-  }
 }
 
 // An error that Express meets, such as a body that is not JSON, is answered in short, with no stack. A fault of the
@@ -81,10 +72,9 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
     server: http,
     path: '/graphql',
     maxPayload: 100 * 1024,
-    // A browser sends Origin, and a page of another site must not open the socket. A program sends none.
-    // A page served by this server, such as the Sandbox, has the host of the request as the host of the origin.
+    // A page of another site must not open the socket. The rule is the one of /files (see originAllowed).
     verifyClient: ({ origin, req }, done) => {
-      if (!origin || config.allowedOrigins.includes(origin) || sameHost(origin, req.headers.host)) done(true);
+      if (originAllowed(origin, req.headers.host, config.allowedOrigins)) done(true);
       else done(false, 403, 'Forbidden');
     },
   });
@@ -115,6 +105,8 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
 
   // A list with no origin sends no CORS header at all.
   app.use(cors({ origin: config.allowedOrigins }));
+  // /graphql has the CSRF protection of Apollo Server instead, which a page of another site can't pass.
+  app.use('/files', requireOrigin(config.allowedOrigins));
   app.use(requireKey(config.apiKey));
   app.use(fileRoutes(files, fileBytes));
   app.use('/graphql', express.json({ limit: '100kb' }), expressMiddleware(apollo));

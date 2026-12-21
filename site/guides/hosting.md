@@ -106,7 +106,7 @@ A job may run for `MAX_JOB_MINUTES`, 120 by default. A job that runs longer, suc
 
 - Set `API_KEY` before you open the port to a network. Without a key, anyone who can reach the port can start jobs and fill the disk. Use a long random value, for example the output of `openssl rand -hex 32`. Requests then carry `Authorization: Bearer <key>`, and the key of a subscription goes in the first message of the socket (see [Your first conversion](first-conversion.md)). The key is compared in constant time.
 - A server without a key on a private network can still be reached by a web page that points a domain at it, so a key is the protection there too.
-- `ALLOWED_ORIGINS` is for web pages on other sites that call the API from a browser. A page of another site that is not listed can neither read responses nor open the socket. Programs such as `curl` send no origin, so this setting does not limit them: the key does.
+- `ALLOWED_ORIGINS` is for web pages on other sites that call the API from a browser. A page of another site that is not listed can neither read responses nor open the socket, and an upload or a download from it is refused with `403`, so that it can't fill the disk of a server without a key. Programs such as `curl` send no origin, so this setting does not limit them: the key does.
 - `NODE_ENV=production`, which the image sets, turns the Apollo Sandbox and the error details (stack traces) off. Leave it on for a server that other people use.
 - The server uses plain HTTP and listens on every network interface inside the container. For anything beyond the local network, put a reverse proxy with TLS in front, so that the key and the uploads are not sent in the clear. With Caddy, which proxies the web socket of subscriptions too, the whole file is:
 

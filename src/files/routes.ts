@@ -50,7 +50,7 @@ export function fileRoutes(files: FileStore, fileBytes: number, uploadMs: number
       if (res.headersSent) return;
       res.status(status).set('Connection', 'close').json(body);
     };
-    // The rest of the body is not read once the answer is a failure.
+    // The rest of the body is not read once the response is a failure.
     const refuse = (error: unknown) => {
       req.unpipe(parser);
       if (error instanceof TooLarge) answer(413, { error: error.message });
@@ -96,7 +96,7 @@ export function fileRoutes(files: FileStore, fileBytes: number, uploadMs: number
         if (res.headersSent || res.destroyed || !res.writable) return discard();
         answer(201, { id: file.id, name: file.name, bytes: file.bytes });
       } catch {
-        // Already answered by `refuse`.
+        // `refuse` has sent the response already.
       }
     });
 

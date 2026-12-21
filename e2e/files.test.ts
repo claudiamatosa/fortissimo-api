@@ -190,7 +190,7 @@ describe('a request that does not end well after the file part', () => {
     });
 
     for (let tries = 0; !answer().includes('\r\n\r\n'); tries++) {
-      if (tries > 100) throw new Error('No answer came.');
+      if (tries > 100) throw new Error('No response came.');
       await pause(20);
     }
     socket.destroy();

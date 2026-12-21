@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { describeError, log } from '../log.ts';
 
 export interface StoredFile {
   id: string;
@@ -22,6 +23,7 @@ export interface FileStore {
   addBytes(name: string, content: Uint8Array): Promise<StoredFile>;
   /** Undefined for anything not issued by add or addBytes. */
   get(id: string): StoredFile | undefined;
+  /** Removes each file; a file that can't be deleted is logged, and the others are still removed. */
   remove(ids: string[]): Promise<void>;
   /**
    * A job has taken these uploads, so they no longer expire and no longer hold a place. The bytes still count until
@@ -119,7 +121,13 @@ export async function openFileStore(dir: string, options: StoreOptions = {}): Pr
       } else if (taken.delete(id)) {
         held -= file.bytes;
       }
-      await rm(file.path, { force: true });
+      try {
+        await rm(file.path, { force: true });
+      } catch (error) {
+        // The bytes are no longer counted and the other files are still removed. A file that is left is gone at the
+        // next start, which empties the folder.
+        log(`A file of the store could not be removed: ${describeError(error)}`);
+      }
     }
   };
 

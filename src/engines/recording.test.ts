@@ -35,7 +35,7 @@ function sungFrames(count = 12): PitchFrames {
   return { frames, onsets, contours };
 }
 
-/** A Beat This! session that hears a beat every half second and a bar every four beats, or none. */
+/** A Beat This! session that returns a beat every half second and a bar every four beats, or none. */
 function beatSession(steady = true) {
   const seen = { created: 0, released: 0 };
   const session = {

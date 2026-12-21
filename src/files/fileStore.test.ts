@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs
 import { isAbsolute, join, relative } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureLog } from '../test/log.ts';
 import { type FileStore, openFileStore, TooLarge, TooManyBytes, TooManyWaiting } from './fileStore.ts';
 
 const root = join(import.meta.dirname, '../../.tmp');
@@ -104,6 +105,29 @@ describe('remove', () => {
     await store.remove(['../outside', '/etc/passwd', randomUUID()]);
 
     expect(await readFile(join(dir, 'outside'), 'utf8')).toBe('x');
+  });
+
+  it('goes on to the next file when one can not be removed, and logs one line without the path', async () => {
+    const lines = captureLog();
+    const limited = await openFileStore(dir, { maxBytes: 100 });
+    const ids: string[] = [];
+    for (const name of ['a', 'b', 'c']) {
+      ids.push((await limited.add(name, Readable.from([Buffer.alloc(10)]), 100)).id);
+    }
+    limited.take(ids);
+    // A folder with something in it, in the place of the first file: rm without `recursive` fails on it.
+    const first = join(dir, 'files', ids[0]);
+    await rm(first);
+    await mkdir(first);
+    await writeFile(join(first, 'inside'), 'x');
+
+    await expect(limited.remove(ids)).resolves.toBeUndefined();
+
+    expect(await filesOnDisk()).toEqual([ids[0]]);
+    expect(limited.waitingBytes()).toBe(0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('A file of the store could not be removed: ');
+    expect(lines[0]).not.toContain(dir);
   });
 });
 

@@ -82,7 +82,8 @@ async function download(
     await rm(part, { force: true }).catch(() => {});
     if (signal?.aborted) throw signal.reason;
     if (error instanceof EngineError) throw error;
-    throw new EngineError(reason, error instanceof Error ? error.message : undefined);
+    // The message of the error is not kept, because it is logged (see describeError); the cause is.
+    throw Object.assign(new EngineError(reason, 'The model could not be downloaded or written.'), { cause: error });
   }
 }
 
@@ -135,7 +136,7 @@ export async function modelPath(
       await rm(path, { force: true, recursive: true });
     } catch (error) {
       if (signal?.aborted) throw signal.reason;
-      throw new EngineError(reason, error instanceof Error ? error.message : undefined);
+      throw Object.assign(new EngineError(reason, 'The folder of the models could not be read.'), { cause: error });
     }
     await download(model, path, reason, entry, signal, fetcher);
     return path;

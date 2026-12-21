@@ -7,6 +7,7 @@ import { wordsOnPages } from '@claudiamatosa/fortissimo-core/sheet/recognise';
 import { createReader, MODELS, ReadError } from '@claudiamatosa/homr-web/node';
 import { JSDOM } from 'jsdom';
 import type { StoredFile } from '../files/fileStore.ts';
+import { describeError, SERVER_FAULTS } from '../log.ts';
 import { modelPath } from './models.ts';
 import { openError as openUploadError } from './serverFault.ts';
 import { telemetryIsOff } from './telemetry.ts';
@@ -73,6 +74,18 @@ async function blobsOf(files: StoredFile[], signal: AbortSignal): Promise<Blob[]
   return blobs;
 }
 
+/**
+ * The EngineError for an error of the reader. For a fault of the server (a model that does not load, no memory) the
+ * message is a fixed text, because it is logged, and the message of the reader could quote a page.
+ */
+function fromReadError(error: ReadError): EngineError {
+  const reason = failureOfReadError(error.kind);
+  return new EngineError(
+    reason,
+    SERVER_FAULTS.includes(reason) ? `The reader of the music ended with the error ${error.kind}.` : error.message,
+  );
+}
+
 /** A function that runs once, whatever the number of calls. */
 const once = <T>(run: () => T): (() => T | undefined) => {
   let done = false;
@@ -89,7 +102,7 @@ async function closeAll(closers: (() => unknown)[]): Promise<void> {
     try {
       await close();
     } catch (error) {
-      console.warn('Something could not be closed', error);
+      console.warn(`Something could not be closed: ${describeError(error)}`);
     }
   }
 }
@@ -152,7 +165,7 @@ export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}):
         })
         .catch((error) => {
           signal.removeEventListener('abort', stop);
-          throw error instanceof ReadError ? new EngineError(failureOfReadError(error.kind), error.message) : error;
+          throw error instanceof ReadError ? fromReadError(error) : error;
         });
       closeReader = once(() => reader.close());
       report('readingTools', 1);
@@ -167,7 +180,7 @@ export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}):
       } catch (error) {
         if (signal.aborted) throw signal.reason;
         if (reading.signal.reason instanceof EngineError) throw reading.signal.reason;
-        if (error instanceof ReadError) throw new EngineError(failureOfReadError(error.kind), error.message);
+        if (error instanceof ReadError) throw fromReadError(error);
         throw error;
       } finally {
         signal.removeEventListener('abort', stop);

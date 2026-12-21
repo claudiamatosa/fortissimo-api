@@ -259,7 +259,14 @@ describe('sheetEngine', () => {
       });
       const error = await sheetEngine('/models', parts)([first], () => {}, never).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(EngineError);
-      expect(error).toMatchObject({ reason, message: 'Not readable.' });
+      // The message of the reader is kept for a fault of the file only: the message of a fault of the server is logged.
+      expect(error).toMatchObject({
+        reason,
+        message:
+          reason === 'failed' || reason === 'reading-download'
+            ? `The reader of the music ended with the error ${kind}.`
+            : 'Not readable.',
+      });
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
     });
 

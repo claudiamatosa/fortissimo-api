@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { describe, expect, it } from 'vitest';
 import { describeError, log } from './log.ts';
 import { captureLog } from './test/log.ts';
@@ -19,15 +21,37 @@ describe('log', () => {
   });
 });
 
-describe('describeError', () => {
-  it('gives the name, the message and the code of the cause', () => {
-    const cause = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-    expect(describeError(new Error('A file could not be opened.', { cause }))).toBe(
-      'Error: A file could not be opened. (cause: EACCES)',
+describe('describeError, which holds nothing of an upload', () => {
+  it('gives the message of an EngineError of a fault of the server, which is a fixed text of this repository', () => {
+    expect(describeError(new EngineError('failed', 'ffmpeg is not installed'))).toBe(
+      'EngineError: ffmpeg is not installed',
     );
-    expect(describeError(new TypeError('boom', { cause: new RangeError('deep') }))).toBe(
-      'TypeError: boom (cause: RangeError: deep)',
+    expect(describeError(new EngineError('download', 'The model request ended with 403.'))).toBe(
+      'EngineError: The model request ended with 403.',
     );
-    expect(describeError('text')).toBe('text');
+  });
+
+  it('gives only the code and the call of a system error, never the path or the message', async () => {
+    const error = await readFile('/nowhere/SECRET-FROM-UPLOAD.mp3').catch((e: unknown) => e);
+    const fault = Object.assign(new EngineError('failed', 'A file of an upload could not be opened.'), {
+      cause: error,
+    });
+    const text = describeError(fault);
+    expect(text).toBe('EngineError: A file of an upload could not be opened. (cause: ENOENT open)');
+    expect(text).not.toContain('SECRET');
+  });
+
+  it('gives only the name of any other error, and the code when it is a Node code', () => {
+    expect(describeError(new SyntaxError('Unexpected token: SECRET-FROM-UPLOAD'))).toBe(
+      'SyntaxError: an unexpected error',
+    );
+    const memory = Object.assign(new Error('SECRET'), { code: 'ERR_WORKER_OUT_OF_MEMORY' });
+    expect(describeError(memory)).toBe('Error ERR_WORKER_OUT_OF_MEMORY: an unexpected error');
+    expect(describeError(new TypeError('SECRET', { cause: new RangeError('SECRET') }))).toBe(
+      'TypeError: an unexpected error (cause: RangeError: an unexpected error)',
+    );
+    // A file reason is not a fault of the server, so the message is not trusted.
+    expect(describeError(new EngineError('unsupported', 'SECRET'))).toBe('EngineError: an unexpected error');
+    expect(describeError('SECRET')).toBe('an unexpected error');
   });
 });

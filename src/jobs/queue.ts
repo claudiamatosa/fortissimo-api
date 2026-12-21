@@ -41,9 +41,9 @@ const describeInput = (input: JobInput) => {
     : `sheet music, ${files.length} ${files.length === 1 ? 'file' : 'files'} of ${bytes} bytes`;
 };
 
-/** The message of an EngineError, which is the cause of the failure, or the name and the message of another error. */
+/** The cause of a failure for the log (see describeError), or nothing when an EngineError has no message. */
 const causeOf = (error: unknown) =>
-  error instanceof EngineError ? (error.message === error.reason ? undefined : error.message) : describeError(error);
+  error instanceof EngineError && error.message === error.reason ? undefined : describeError(error);
 
 interface Options {
   run: Run;

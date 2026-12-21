@@ -318,6 +318,7 @@ describe('errors', () => {
       expect(logged).toHaveLength(1);
       expect(logged[0]).toContain('POST /files');
       expect(logged[0]).toContain('EACCES');
+      expect(logged[0]).not.toContain(dataDir);
       expect(lines.join('\n')).not.toContain('secret-name');
     } finally {
       await chmod(files, 0o700);

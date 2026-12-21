@@ -2,6 +2,7 @@ import { createClient } from 'graphql-ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { SERVER_REASONS, toEnumName } from '../src/graph/schema.ts';
+import { captureLog } from '../src/test/log.ts';
 import { closeServers, graphql, startServer, transcribe, uploaded, waitForState } from './server.ts';
 
 afterEach(closeServers);
@@ -241,6 +242,21 @@ describe('the time limit of a job', () => {
 
     expect(job.failure).toBe('FAILED');
     expect((await waitForState(url, next, ['DONE'])).state).toBe('DONE');
+  });
+});
+
+describe('the log', () => {
+  it('has the name of an unexpected error in an engine, and nothing of the message, which can quote the upload', async () => {
+    const lines = captureLog();
+    const { url } = await startServer();
+    const id = await transcribe(url, 'unexpected-SECRET-FROM-UPLOAD.mp3');
+
+    const job = await waitForState(url, id, ['FAILED']);
+
+    expect(job.failure).toBe('FAILED');
+    const ended = lines.find((line) => line.includes(`Job ${id} ended`)) ?? '';
+    expect(ended).toContain('SyntaxError');
+    expect(lines.join('\n')).not.toContain('SECRET');
   });
 });
 

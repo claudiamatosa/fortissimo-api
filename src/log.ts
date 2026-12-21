@@ -1,4 +1,4 @@
-import type { FailureReason } from '@claudiamatosa/fortissimo-core/engine/types';
+import { EngineError, type FailureReason } from '@claudiamatosa/fortissimo-core/engine/types';
 
 /**
  * The failure reasons that are faults of the server, for which the cause of the failure is logged. The other reasons
@@ -6,14 +6,31 @@ import type { FailureReason } from '@claudiamatosa/fortissimo-core/engine/types'
  */
 export const SERVER_FAULTS: readonly FailureReason[] = ['failed', 'download', 'reading-download'];
 
-/** The name and the message of an error, and the code or the message of the cause, for the log. */
+/** A code of Node, such as `EACCES` or `ERR_WORKER_OUT_OF_MEMORY`: a fixed word, never text of a file. */
+const NODE_CODE = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * An error for the log, with nothing of an upload in it. The message of an error can quote what it failed on, such as a
+ * parser that quotes text of a page, or a path. So only these are written:
+ *
+ * - an EngineError of a fault of the server (`failed`, `download`, `reading-download`): the message, which is a fixed
+ *   text of this repository;
+ * - a system error: the code and the call, such as `EACCES open`, never the path or the message;
+ * - any other error: the name, the code when it is a code of Node, and "an unexpected error".
+ *
+ * The cause of an error is described in the same way.
+ */
 export function describeError(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  const text = `${error.name}: ${error.message}`;
-  const { cause } = error;
-  if (cause === undefined) return text;
-  const code = (cause as NodeJS.ErrnoException).code;
-  return `${text} (cause: ${typeof code === 'string' ? code : describeError(cause)})`;
+  if (!(error instanceof Error)) return 'an unexpected error';
+  const { code, syscall } = error as NodeJS.ErrnoException;
+  const knownCode = typeof code === 'string' && NODE_CODE.test(code) ? code : undefined;
+  if (knownCode && typeof syscall === 'string') return `${knownCode} ${syscall.split(' ')[0]}`;
+  const name = /^[A-Za-z]+$/.test(error.name) ? error.name : 'Error';
+  const text =
+    error instanceof EngineError && SERVER_FAULTS.includes(error.reason)
+      ? `${name}: ${error.message}`
+      : `${name}${knownCode ? ` ${knownCode}` : ''}: an unexpected error`;
+  return error.cause === undefined ? text : `${text} (cause: ${describeError(error.cause)})`;
 }
 
 /** Writes one line of the log. */

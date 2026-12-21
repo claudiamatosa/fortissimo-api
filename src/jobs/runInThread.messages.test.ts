@@ -97,12 +97,13 @@ describe('runInThread, with messages that may be wrong', () => {
     expect(outcome).toMatchObject({ reason: 'failed' });
   });
 
-  it('keeps the name and the message of an error event as the cause, for the log', async () => {
+  it('keeps the name and the code of an error event as the cause, for the log', async () => {
     const error = Object.assign(new Error('Worker terminated due to reaching memory limit'), {
       code: 'ERR_WORKER_OUT_OF_MEMORY',
     });
     const outcome = await endsAs(recording, (t) => t.emit('error', error));
-    expect(outcome).toMatchObject({ reason: 'failed', message: expect.stringContaining('reaching memory limit') });
+    expect(outcome).toMatchObject({ reason: 'failed', message: expect.stringContaining('ERR_WORKER_OUT_OF_MEMORY') });
+    expect((outcome as Error).message).not.toContain('memory limit');
   });
 
   it('keeps the cause that the thread sends with a failure', async () => {

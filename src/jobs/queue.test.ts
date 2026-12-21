@@ -321,18 +321,19 @@ describe('queue', () => {
       const a = queue.add(recordingInput('a'));
       const b = queue.add(recordingInput('b'));
       const c = queue.add(recordingInput('c'));
-      calls[0]?.reject(new EngineError('failed', 'ffmpeg is missing.'));
+      calls[0]?.reject(new EngineError('failed', 'ffmpeg is not installed'));
       await flush();
       calls[1]?.reject(new EngineError('unsupported', 'what ffprobe read in the file'));
       await flush();
-      calls[2]?.reject(new TypeError('boom'));
+      calls[2]?.reject(new SyntaxError('Unexpected token: SECRET-FROM-UPLOAD'));
       await flush();
       const ended = (id: string) => lines.find((line) => line.includes(`Job ${id} ended`)) ?? '';
       expect(ended(a.id)).toContain('ended: FAILED (failed) after');
-      expect(ended(a.id)).toContain(': ffmpeg is missing.');
+      expect(ended(a.id)).toContain('ffmpeg is not installed');
       expect(ended(b.id)).toContain('ended: FAILED (unsupported) after');
       expect(lines.join('\n')).not.toContain('what ffprobe read');
-      expect(ended(c.id)).toContain('TypeError: boom');
+      expect(ended(c.id)).toContain('SyntaxError: an unexpected error');
+      expect(lines.join('\n')).not.toContain('SECRET');
     });
 
     it('has one line for a job that is cancelled while it waits', () => {

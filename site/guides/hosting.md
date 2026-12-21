@@ -18,7 +18,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-`docker compose ps` shows `healthy` after about 5 to 10 seconds. The health check runs every 2 seconds during the first 20 seconds, then every 30 seconds. To see the log, run `docker compose logs api`. The log has one line when a job starts and one when it ends, with the state, the failure reason and, for a fault of the server, the cause, and one line for each request that ends with the status `500`. It never holds what a file holds, the name of a file or a key. To stop the server, run `docker compose down`: the volumes stay.
+`docker compose ps` shows `healthy` after about 5 to 10 seconds. The health check runs every 2 seconds during the first 20 seconds, then every 30 seconds. To see the log, run `docker compose logs api`. The log has one line when a job starts and one when it ends, and one line for each request that ends with the status `500`. A line holds the ID of the job, the kind and the size in bytes of the files, the state, the failure reason and, for a fault of the server, the cause: a fixed text of the server, the code of a system error such as `EACCES open`, or the name of an unexpected error such as `SyntaxError`. Nothing of an upload is written to the log: not what a file holds, not the name of a file, not a path, and no key. To stop the server, run `docker compose down`: the volumes stay.
 
 Check that the server responds:
 

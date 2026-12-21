@@ -112,6 +112,9 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   const apollo = new ApolloServer({
     schema,
     includeStacktraceInErrorResponses: config.sandbox,
+    // The design keeps introspection on, also in production, where Apollo Server would turn it off: the schema is
+    // public anyway, and tools that build types from the server need it. The socket has it on too.
+    introspection: true,
     // At most 30 aliases of one field: each copy is in the response (see aliasLimit.ts).
     validationRules: [aliasLimit],
     // main.ts closes everything on a signal; Apollo Server would stop alone and then end the process.

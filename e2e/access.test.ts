@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createClient } from 'graphql-ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { readConfig } from '../src/config.ts';
 import { captureLog } from '../src/test/log.ts';
 import { closeServers, graphql, startServer, upload } from './server.ts';
 
@@ -258,6 +259,37 @@ describe('the origin of a request for /files', () => {
     expect((await send(url, 'GET', `/files/${id}`, { origin: 'https://evil.example' })).status).toBe(403);
     expect((await send(url, 'GET', `/files/${id}`, { origin: 'https://app.example' })).status).toBe(404);
     expect((await send(url, 'GET', `/files/${id}`, {})).status).toBe(404);
+  });
+});
+
+describe('in production', () => {
+  const INTROSPECTION = '{ __schema { queryType { name } } }';
+
+  it('serves the schema to an introspection query, over HTTP and over the socket, with the sandbox off', async () => {
+    const before = process.env.NODE_ENV;
+    // Apollo Server reads NODE_ENV when it is made, as in the image.
+    process.env.NODE_ENV = 'production';
+    let url: string;
+    try {
+      ({ url } = await startServer({ sandbox: readConfig({ NODE_ENV: 'production' }).sandbox }));
+    } finally {
+      process.env.NODE_ENV = before;
+    }
+
+    expect(await graphql(url, INTROSPECTION)).toEqual({ data: { __schema: { queryType: { name: 'Query' } } } });
+    const client = createClient({
+      url: `${url.replace('http', 'ws')}/graphql`,
+      webSocketImpl: WebSocket,
+      retryAttempts: 0,
+    });
+    const overSocket = await new Promise((resolve, reject) => {
+      client.subscribe({ query: INTROSPECTION }, { next: resolve, error: reject, complete: () => {} });
+    });
+    await client.dispose();
+    expect(overSocket).toEqual({ data: { __schema: { queryType: { name: 'Query' } } } });
+    expect(await (await fetch(`${url}/graphql`, { headers: { accept: 'text/html' } })).text()).not.toContain(
+      'Apollo Sandbox',
+    );
   });
 });
 

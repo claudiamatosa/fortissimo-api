@@ -160,9 +160,11 @@ function rawUpload(url: string, rest: string, { end }: { end: boolean }) {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function untilEmpty(dataDir: string) {
-  for (let tries = 0; (await filesOnDisk(dataDir)).length > 0; tries++) {
-    if (tries > 100) throw new Error('A file was left on disk.');
+/** Waits until the folder is empty, for at most `timeoutMs`: the time of a slow runner is not a count of tries. */
+async function untilEmpty(dataDir: string, timeoutMs = 10_000) {
+  const until = Date.now() + timeoutMs;
+  while ((await filesOnDisk(dataDir)).length > 0) {
+    if (Date.now() > until) throw new Error('A file was left on disk.');
     await pause(20);
   }
 }
@@ -179,7 +181,7 @@ describe('a request that does not end well after the file part', () => {
     expect((await upload(url, 'song.mp3')).status).toBe(201);
   });
 
-  it('answers 400, leaves no file and keeps no place when a part after the file is malformed', async () => {
+  it('responds with 400, leaves no file and keeps no place when a part after the file is malformed', async () => {
     const { url, dataDir } = await startServer({}, { waitingFiles: 1 });
     const { socket, answer } = rawUpload(url, '\r\n--cut\r\nthis is not a header\r\n\r\nx\r\n--cut--\r\n', {
       end: true,
@@ -285,11 +287,47 @@ describe('the bytes of the uploads that wait for a job', () => {
     // Overrides do not go through readConfig, so a test can use a keep time of 0.6 seconds.
     const { url, dataDir } = await startServer({ ...small, keepMinutes: 0.01 });
     await uploaded(url, 'one.mp3');
-    expect((await upload(url, 'two.mp3', 'x'.repeat(16))).status).toBe(507);
 
+    // The keep time is 0.6 seconds, and the wait has 10 seconds more, whatever the speed of the runner.
     await untilEmpty(dataDir);
 
-    expect((await upload(url, 'three.mp3', 'x'.repeat(16))).status).toBe(201);
+    expect((await upload(url, 'two.mp3', 'x'.repeat(16))).status).toBe(201);
+  });
+
+  it('refuses a large upload against a full store at once, leaves nothing and keeps serving', async () => {
+    const { url, dataDir } = await startServer(small);
+    await upload(url, 'one.mp3', 'x'.repeat(20));
+    const { hostname, port } = new URL(url);
+    const size = 5 * 1024 ** 2;
+    const head =
+      '--cut\r\nContent-Disposition: form-data; name="file"; filename="big.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n';
+    const tail = '\r\n--cut--\r\n';
+    const socket = connect(Number(port), hostname);
+    let answer = '';
+    socket.on('data', (chunk) => {
+      answer += chunk;
+    });
+    socket.on('error', () => {});
+    const closed = new Promise((resolve) => socket.on('close', resolve));
+    socket.write(
+      `POST /files HTTP/1.1\r\nHost: ${hostname}\r\nContent-Type: multipart/form-data; boundary=cut\r\n` +
+        `Content-Length: ${head.length + size + tail.length}\r\nConnection: close\r\n\r\n${head}`,
+    );
+    // Keep writing until the server closes the connection, or all of the body is sent.
+    const chunk = Buffer.alloc(64 * 1024, 'x');
+    for (let sent = 0; sent < size && !socket.destroyed; sent += chunk.length) {
+      if (!socket.write(chunk)) await Promise.race([new Promise((r) => socket.once('drain', r)), closed]);
+    }
+    if (!socket.destroyed) socket.write(tail);
+    await Promise.race([closed, pause(5000)]);
+    socket.destroy();
+
+    expect(answer).not.toMatch(/^HTTP\/1\.1 201/);
+    if (answer !== '') expect(answer).toMatch(/^HTTP\/1\.1 507/);
+    expect(await filesOnDisk(dataDir)).toHaveLength(1);
+    // The count is as it was: the store is still full, and the server still responds.
+    expect((await upload(url, 'two.mp3', 'x')).status).toBe(507);
+    expect((await fetch(`${url}/files/3f1c0f0e-0000-4000-8000-000000000000`)).status).toBe(404);
   });
 });
 

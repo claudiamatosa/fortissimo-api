@@ -1,0 +1,32 @@
+{
+  "name": "fortissimo-api",
+  "version": "0.1.0",
+  "description": "A GraphQL API for converting sound and sheet music into music notation that can be read digitally.",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.18.1"
+  },
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "lint": "biome check --error-on-warnings",
+    "format": "biome check --write",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run src",
+    "e2e": "vitest run e2e --passWithNoTests",
+    "test:real": "vitest run --config vitest.real.config.ts",
+    "codegen": "graphql-codegen --config codegen.ts"
+  },
+  "dependencies": {
+    "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#c02fb0cf1b761d767d4a5071ff804535026c30ee"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

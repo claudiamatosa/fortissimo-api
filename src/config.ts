@@ -1,0 +1,58 @@
+export interface Config {
+  /** Port the server listens on (PORT). */
+  port: number;
+  /** Folder for uploads and results (DATA_DIR). */
+  dataDir: string;
+  /** Folder for the audio and sheet music models (MODELS_DIR). */
+  modelsDir: string;
+  /** Minutes a finished job and its files are kept (KEEP_MINUTES). */
+  keepMinutes: number;
+  /** Jobs that may wait for a turn (MAX_QUEUE). */
+  maxQueue: number;
+  /** Key that requests must carry; none means open (API_KEY). */
+  apiKey?: string;
+  /** Origins that may call the API from a browser (ALLOWED_ORIGINS, comma separated). */
+  allowedOrigins: string[];
+  /** True unless NODE_ENV is 'production'. */
+  sandbox: boolean;
+  /** 'stand-in' replaces the models with fixed results (ENGINE). */
+  engine: 'real' | 'stand-in';
+}
+
+type Env = Record<string, string | undefined>;
+
+function whole(env: Env, name: string, fallback: number, least: number): number {
+  const value = env[name];
+  if (value === undefined || value === '') return fallback;
+  const number = Number(value);
+  if (!/^\d+$/.test(value.trim()) || number < least) {
+    throw new Error(`${name} must be a whole number of at least ${least}, not "${value}"`);
+  }
+  return number;
+}
+
+function text(env: Env, name: string, fallback: string): string {
+  const value = env[name];
+  return value === undefined || value === '' ? fallback : value;
+}
+
+export function readConfig(env: Env): Config {
+  const engine = text(env, 'ENGINE', 'real');
+  if (engine !== 'real' && engine !== 'stand-in') {
+    throw new Error(`ENGINE must be "real" or "stand-in", not "${engine}"`);
+  }
+  return {
+    port: whole(env, 'PORT', 4000, 0),
+    dataDir: text(env, 'DATA_DIR', './data'),
+    modelsDir: text(env, 'MODELS_DIR', './models'),
+    keepMinutes: whole(env, 'KEEP_MINUTES', 60, 1),
+    maxQueue: whole(env, 'MAX_QUEUE', 10, 1),
+    apiKey: env.API_KEY === '' ? undefined : env.API_KEY,
+    allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin !== ''),
+    sandbox: env.NODE_ENV !== 'production',
+    engine,
+  };
+}

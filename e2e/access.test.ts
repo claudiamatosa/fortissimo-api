@@ -2,7 +2,7 @@ import { chmod, readdir } from 'node:fs/promises';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { createClient } from 'graphql-ws';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { readConfig } from '../src/config.ts';
 import { captureLog } from '../src/test/log.ts';
@@ -290,6 +290,35 @@ describe('in production', () => {
     expect(await (await fetch(`${url}/graphql`, { headers: { accept: 'text/html' } })).text()).not.toContain(
       'Apollo Sandbox',
     );
+  });
+});
+
+describe('Apollo GraphOS', () => {
+  it('gets no usage or schema reports, also when APOLLO_KEY and APOLLO_GRAPH_REF are set', async () => {
+    const said: string[] = [];
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void said.push(args.join(' ')));
+    }
+    const sent: string[] = [];
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      sent.push(String(input instanceof Request ? input.url : input));
+      return realFetch(input, init);
+    });
+    process.env.APOLLO_KEY = 'service:graph:not-a-real-key';
+    process.env.APOLLO_GRAPH_REF = 'graph@current';
+    try {
+      const { url } = await startServer();
+      expect(await graphql(url, LIMITS)).toEqual({ data: { limits: { seconds: 600 } } });
+      await closeServers();
+    } finally {
+      delete process.env.APOLLO_KEY;
+      delete process.env.APOLLO_GRAPH_REF;
+      vi.restoreAllMocks();
+    }
+
+    expect(said.filter((line) => /usage reporting|schema reporting/i.test(line))).toEqual([]);
+    expect(sent.filter((address) => !address.startsWith('http://127.0.0.1'))).toEqual([]);
   });
 });
 

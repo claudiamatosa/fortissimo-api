@@ -10,6 +10,7 @@ describe('readConfig', () => {
       modelsDir: './models',
       keepMinutes: 60,
       maxQueue: 10,
+      maxWaitingBytes: 2 * 1024 ** 3,
       apiKey: undefined,
       allowedOrigins: [],
       sandbox: true,
@@ -25,6 +26,7 @@ describe('readConfig', () => {
         MODELS_DIR: '/m',
         KEEP_MINUTES: '5',
         MAX_QUEUE: '2',
+        MAX_WAITING_BYTES: '300000000',
         API_KEY: 'k',
         NODE_ENV: 'production',
         ALLOWED_ORIGINS: 'https://a.example, https://b.example',
@@ -36,6 +38,7 @@ describe('readConfig', () => {
       modelsDir: '/m',
       keepMinutes: 5,
       maxQueue: 2,
+      maxWaitingBytes: 300_000_000,
       apiKey: 'k',
       allowedOrigins: ['https://a.example', 'https://b.example'],
       sandbox: false,
@@ -47,6 +50,7 @@ describe('readConfig', () => {
   it.each([
     ['KEEP_MINUTES', 'keepMinutes', 60],
     ['MAX_QUEUE', 'maxQueue', 10],
+    ['MAX_WAITING_BYTES', 'maxWaitingBytes', 2 * 1024 ** 3],
     ['ENGINE', 'engine', 'real'],
   ])('an empty %s gives the default', (name, field, expected) => {
     expect(readConfig({ [name]: '' })).toMatchObject({ [field]: expected });
@@ -63,9 +67,16 @@ describe('readConfig', () => {
     ['PORT', 'abc'],
     ['KEEP_MINUTES', '0'],
     ['MAX_QUEUE', '-1'],
+    ['MAX_WAITING_BYTES', '1.5'],
+    ['MAX_WAITING_BYTES', '2GB'],
+    ['MAX_WAITING_BYTES', String(200 * 1024 ** 2 - 1)],
     ['ENGINE', 'other'],
   ])('refuses %s=%s', (name, value) => {
     expect(() => readConfig({ [name]: value })).toThrow(name);
+  });
+
+  it('accepts exactly one file of the largest size as MAX_WAITING_BYTES', () => {
+    expect(readConfig({ MAX_WAITING_BYTES: String(200 * 1024 ** 2) }).maxWaitingBytes).toBe(200 * 1024 ** 2);
   });
 
   it('can import the shared rules', () => {

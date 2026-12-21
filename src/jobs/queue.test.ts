@@ -48,6 +48,8 @@ function fakeFiles() {
     get: vi.fn(),
     take: vi.fn(),
     full: vi.fn(() => false),
+    fullBytes: vi.fn(() => false),
+    waitingBytes: vi.fn(() => 0),
     close: vi.fn(async () => {}),
     remove: vi.fn(async (ids: string[]) => {
       removed.push(...ids);

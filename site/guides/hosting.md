@@ -48,19 +48,20 @@ To try the setup without downloading anything, put `ENGINE=stand-in` in a `.env`
 
 ## Settings
 
-The server reads these variables of the environment. With Docker, set the five that `compose.yaml` passes to the container in the environment of the host, or in a `.env` file beside `compose.yaml`. The other four are fixed by the image and by `compose.yaml`, and are for running without Docker (see [Without Docker](#without-docker)).
+The server reads these variables of the environment. With Docker, set the six that `compose.yaml` passes to the container in the environment of the host, or in a `.env` file beside `compose.yaml`. The other four are fixed by the image and by `compose.yaml`, and are for running without Docker (see [Without Docker](#without-docker)).
 
-| Variable          | Default                             | Use                                                                                                                                                                                   | Passed by compose.yaml |
-| ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `API_KEY`         | none                                | A key that every request must carry as `Authorization: Bearer <key>`. Without it the server is open. See [Keep it safe](#keep-it-safe).                                               | Yes                    |
-| `ALLOWED_ORIGINS` | none                                | The origins of web pages that may call the API from a browser, separated by commas, such as `https://app.example`.                                                                    | Yes                    |
-| `KEEP_MINUTES`    | `60`                                | How many minutes an upload that no job has taken, and a finished job with the results of the job, are kept. At least 1.                                                               | Yes                    |
-| `MAX_QUEUE`       | `10`                                | How many jobs may wait while another runs. At least 1. See [One job at a time](#one-job-at-a-time).                                                                                   | Yes                    |
-| `ENGINE`          | `real`                              | `real` runs the models. `stand-in` replaces them with fixed results.                                                                                                                  | Yes                    |
-| `PORT`            | `4000`                              | The port the server listens on. In the container it is 4000, which `compose.yaml` publishes and the health check uses. Without Docker, `0` gives a free port that the system assigns. | No                     |
-| `DATA_DIR`        | `./data` (`/data` in the image)     | The folder for uploads and results. The server empties it when it starts, so nothing is kept after a restart.                                                                         | No                     |
-| `MODELS_DIR`      | `./models` (`/models` in the image) | The folder for the models.                                                                                                                                                            | No                     |
-| `NODE_ENV`        | `production` in the image           | Unless it is `production`, the server shows the Apollo Sandbox at `/graphql` and puts stack traces in error responses.                                                                | No                     |
+| Variable            | Default                             | Use                                                                                                                                                                                    | Passed by compose.yaml |
+| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `API_KEY`           | none                                | A key that every request must carry as `Authorization: Bearer <key>`. Without it the server is open. See [Keep it safe](#keep-it-safe).                                                | Yes                    |
+| `ALLOWED_ORIGINS`   | none                                | The origins of web pages that may call the API from a browser, separated by commas, such as `https://app.example`.                                                                     | Yes                    |
+| `KEEP_MINUTES`      | `60`                                | How many minutes an upload that no job has taken, and a finished job with the results of the job, are kept. At least 1.                                                                | Yes                    |
+| `MAX_QUEUE`         | `10`                                | How many jobs may wait while another runs. At least 1. See [One job at a time](#one-job-at-a-time).                                                                                    | Yes                    |
+| `MAX_WAITING_BYTES` | `2147483648` (2 GiB)                | The most bytes that all the uploads waiting for a job may hold together, as a whole number. At least 209715200 (200 MB), so that one file of the largest size fits. See [Disk](#disk). | Yes                    |
+| `ENGINE`            | `real`                              | `real` runs the models. `stand-in` replaces them with fixed results.                                                                                                                   | Yes                    |
+| `PORT`              | `4000`                              | The port the server listens on. In the container it is 4000, which `compose.yaml` publishes and the health check uses. Without Docker, `0` gives a free port that the system assigns.  | No                     |
+| `DATA_DIR`          | `./data` (`/data` in the image)     | The folder for uploads and results. The server empties it when it starts, so nothing is kept after a restart.                                                                          | No                     |
+| `MODELS_DIR`        | `./models` (`/models` in the image) | The folder for the models.                                                                                                                                                             | No                     |
+| `NODE_ENV`          | `production` in the image           | Unless it is `production`, the server shows the Apollo Sandbox at `/graphql` and puts stack traces in error responses.                                                                 | No                     |
 
 A variable that is not set, or is empty, has the default. A number that is not a whole number, or is below the minimum, stops the server at start with a message such as `KEEP_MINUTES must be a whole number of at least 1, not "0"`.
 
@@ -87,10 +88,10 @@ The times were 141 seconds for a recording of two minutes, 750 to 754 seconds fo
 
 - The models take 438 MB in the volume `fortissimo-api_models`.
 - Uploads and results are on disk in the volume `fortissimo-api_data`, and do not count toward the memory limit. An upload that no job takes is deleted after `KEEP_MINUTES`, and so is a finished job with the backing track.
-- The server accepts up to 200 waiting uploads of 200 MB each. That is about 40 GB at the most, held for `KEEP_MINUTES`, plus the results. A backing track for the longest recording is about 100 MB.
+- The uploads that wait for a job hold at most `MAX_WAITING_BYTES` together, 2 GiB by default, for `KEEP_MINUTES`. The disk holds that much at the most, plus the results. A backing track for the longest recording is about 100 MB. An upload that would pass the limit is refused with `507`.
 - `/tmp` in the container is in memory (64 MB) and was not used in the measurements.
 
-If the disk of the host is smaller than 40 GB, set an `API_KEY`, so that only people you trust can upload, and a smaller `KEEP_MINUTES`, so that waiting uploads are deleted sooner. A reverse proxy limits the size of one request, not the total on disk. Without a key, anyone who can reach the port can fill the disk.
+If the disk of the host has less room than `MAX_WAITING_BYTES` plus the results, lower `MAX_WAITING_BYTES`. Set an `API_KEY` too, so that only people you trust can upload, and a smaller `KEEP_MINUTES`, so that waiting uploads are deleted sooner. A reverse proxy limits the size of one request, not the total on disk. Without a key, anyone who can reach the port can fill the disk up to `MAX_WAITING_BYTES`, and then uploads are refused.
 
 ## One job at a time
 

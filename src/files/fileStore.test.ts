@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type FileStore, openFileStore, TooLarge, TooManyWaiting } from './fileStore.ts';
+import { type FileStore, openFileStore, TooLarge, TooManyBytes, TooManyWaiting } from './fileStore.ts';
 
 const root = join(import.meta.dirname, '../../.tmp');
 let dir: string;
@@ -224,5 +224,134 @@ describe('uploads that wait for a job', () => {
     );
 
     expect(store.full()).toBe(false);
+  });
+
+  describe('bytes of waiting uploads', () => {
+    const bytesOf = (size: number) => Readable.from([Buffer.alloc(size)]);
+
+    it('goes up when an upload is stored', async () => {
+      store = await openFileStore(dir, { maxBytes: 100 });
+
+      await store.add('a', bytesOf(30), 100);
+      await store.add('b', bytesOf(20), 100);
+
+      expect(store.waitingBytes()).toBe(50);
+    });
+
+    it('goes down when a job takes an upload', async () => {
+      store = await openFileStore(dir, { maxBytes: 100 });
+      const a = await store.add('a', bytesOf(30), 100);
+      await store.add('b', bytesOf(20), 100);
+
+      store.take([a.id]);
+
+      expect(store.waitingBytes()).toBe(20);
+    });
+
+    it('goes down when an upload expires', async () => {
+      store = await openFileStore(dir, { keepMinutes: 5, maxBytes: 100 });
+      await store.add('a', bytesOf(30), 100);
+
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+      expect(store.waitingBytes()).toBe(0);
+    });
+
+    it('goes down when an upload is removed, and once only', async () => {
+      store = await openFileStore(dir, { maxBytes: 100 });
+      const a = await store.add('a', bytesOf(30), 100);
+
+      await store.remove([a.id]);
+      await store.remove([a.id]);
+
+      expect(store.waitingBytes()).toBe(0);
+    });
+
+    it('does not go down when an upload that a job took is removed', async () => {
+      store = await openFileStore(dir, { maxBytes: 100 });
+      const a = await store.add('a', bytesOf(30), 100);
+      await store.add('b', bytesOf(20), 100);
+      store.take([a.id]);
+
+      await store.remove([a.id]);
+
+      expect(store.waitingBytes()).toBe(20);
+    });
+
+    it('does not count a file made by the server', async () => {
+      store = await openFileStore(dir, { maxBytes: 100 });
+
+      await store.addBytes('backing.wav', new Uint8Array(90));
+
+      expect(store.waitingBytes()).toBe(0);
+      expect(store.fullBytes()).toBe(false);
+    });
+
+    it('is full when the uploads that wait reach the limit, until one leaves', async () => {
+      store = await openFileStore(dir, { maxBytes: 50 });
+      const a = await store.add('a', bytesOf(50), 100);
+
+      expect(store.fullBytes()).toBe(true);
+      await expect(store.add('b', bytesOf(1), 100)).rejects.toBeInstanceOf(TooManyBytes);
+
+      store.take([a.id]);
+      expect(store.fullBytes()).toBe(false);
+    });
+
+    it('rejects an upload that passes the limit while it arrives, and leaves nothing behind', async () => {
+      store = await openFileStore(dir, { maxBytes: 50 });
+      await store.add('a', bytesOf(30), 100);
+
+      const chunks = Readable.from([Buffer.alloc(10), Buffer.alloc(10), Buffer.alloc(10)]);
+      await expect(store.add('b', chunks, 100)).rejects.toBeInstanceOf(TooManyBytes);
+
+      expect(store.waitingBytes()).toBe(30);
+      expect((await filesOnDisk()).length).toBe(1);
+    });
+
+    it('accepts an upload that reaches the limit exactly', async () => {
+      store = await openFileStore(dir, { maxBytes: 50 });
+      await store.add('a', bytesOf(30), 100);
+
+      await store.add('b', bytesOf(20), 100);
+
+      expect(store.waitingBytes()).toBe(50);
+    });
+
+    it('leaves the count as it was when an upload fails for another reason', async () => {
+      store = await openFileStore(dir, { maxBytes: 100 });
+
+      await expect(store.add('big', bytesOf(60), 40)).rejects.toBeInstanceOf(TooLarge);
+
+      expect(store.waitingBytes()).toBe(0);
+    });
+
+    it('stores exactly one of two uploads at once that together pass the limit', async () => {
+      store = await openFileStore(dir, { maxBytes: 50 });
+      const slow = () =>
+        Readable.from(
+          (async function* () {
+            for (let part = 0; part < 3; part++) {
+              yield Buffer.alloc(10);
+              await settle();
+            }
+          })(),
+        );
+
+      const results = await Promise.allSettled([store.add('a', slow(), 100), store.add('b', slow(), 100)]);
+
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(store.waitingBytes()).toBe(30);
+      expect((await filesOnDisk()).length).toBe(1);
+    });
+
+    it('counts nothing for an upload that is refused because of the count', async () => {
+      store = await openFileStore(dir, { waiting: 1, maxBytes: 100 });
+      await store.add('a', bytesOf(10), 100);
+
+      await expect(store.add('b', bytesOf(10), 100)).rejects.toBeInstanceOf(TooManyWaiting);
+
+      expect(store.waitingBytes()).toBe(10);
+    });
   });
 });

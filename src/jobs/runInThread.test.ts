@@ -113,6 +113,8 @@ describe('runInThread', () => {
         get: () => undefined,
         take: () => {},
         full: () => false,
+        fullBytes: () => false,
+        waitingBytes: () => 0,
         close: async () => {},
         remove: async (ids: string[]) => {
           removed.push(...ids);

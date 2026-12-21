@@ -57,6 +57,7 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   const files = await openFileStore(config.dataDir, {
     keepMinutes: config.keepMinutes,
     waiting: parts.waitingFiles ?? SHEET_LIMITS.files,
+    maxBytes: config.maxWaitingBytes,
   });
   const queue = createQueue({
     run: parts.run ?? runInThread(config.engine, config.modelsDir),

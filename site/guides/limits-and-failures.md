@@ -8,18 +8,19 @@ This guide lists what the server limits, what each response means when something
 
 ## Limits
 
-Read the live values of your server with the query `{ limits { seconds fileBytes files queue keepMinutes } }`.
+Read the live values of your server with the query `{ limits { seconds fileBytes files queue keepMinutes waitingBytes } }`.
 
-| Limit                                        | Value                         | What happens when it is passed                                                                                                                    |
-| -------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Length of the music                          | 10 minutes (600 seconds)      | The job ends as `FAILED` with `TOO_LONG`.                                                                                                         |
-| Size of a file                               | 200 MB (209,715,200 bytes)    | The upload is refused with `413`.                                                                                                                 |
-| Files or pages of one sheet music job        | 200                           | More than 200 IDs: the error `TOO_MANY_FILES`. More than 200 pages in the files: `FAILED` with `TOO_LARGE`.                                       |
-| Size of all the files of one sheet music job | 200 MB together               | The job ends as `FAILED` with `TOO_LARGE`. The files are held in memory while they are read.                                                      |
-| Uploads that wait for a job                  | 200                           | The upload is refused with `429`.                                                                                                                 |
-| Jobs that wait in line                       | `MAX_QUEUE`, 10 by default    | The error `QUEUE_FULL`.                                                                                                                           |
-| Time that things are kept                    | `KEEP_MINUTES`, 60 by default | An upload that no job has taken is deleted. A finished job, the result and the backing track are deleted. Asking for the job then returns `null`. |
-| Size of a GraphQL request                    | 100 kB                        | The request is refused with `413`.                                                                                                                |
+| Limit                                        | Value                                 | What happens when it is passed                                                                                                                    |
+| -------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Length of the music                          | 10 minutes (600 seconds)              | The job ends as `FAILED` with `TOO_LONG`.                                                                                                         |
+| Size of a file                               | 200 MB (209,715,200 bytes)            | The upload is refused with `413`.                                                                                                                 |
+| Files or pages of one sheet music job        | 200                                   | More than 200 IDs: the error `TOO_MANY_FILES`. More than 200 pages in the files: `FAILED` with `TOO_LARGE`.                                       |
+| Size of all the files of one sheet music job | 200 MB together                       | The job ends as `FAILED` with `TOO_LARGE`. The files are held in memory while they are read.                                                      |
+| Uploads that wait for a job                  | 200                                   | The upload is refused with `429`.                                                                                                                 |
+| Bytes of the uploads that wait for a job     | `MAX_WAITING_BYTES`, 2 GiB by default | The upload is refused with `507`, and the part that arrived is deleted.                                                                           |
+| Jobs that wait in line                       | `MAX_QUEUE`, 10 by default            | The error `QUEUE_FULL`.                                                                                                                           |
+| Time that things are kept                    | `KEEP_MINUTES`, 60 by default         | An upload that no job has taken is deleted. A finished job, the result and the backing track are deleted. Asking for the job then returns `null`. |
+| Size of a GraphQL request                    | 100 kB                                | The request is refused with `413`.                                                                                                                |
 
 An upload is used by one job only. When the job ends, whether it is `DONE`, `FAILED` or `CANCELLED`, the uploads of the job are deleted, so upload the files again to try again.
 
@@ -38,6 +39,7 @@ These are the statuses of `POST /files`, `GET /files/:id` and `POST /graphql`.
 | `413`  | `POST /files`            | The file is larger than 200 MB. Split the sheet music into several files, or make the recording shorter.                                                                                                                            |
 | `413`  | `POST /graphql`          | The body of the request is larger than 100 kB.                                                                                                                                                                                      |
 | `429`  | `POST /files`            | 200 uploads are already waiting for a job. The response carries `Connection: close`. Wait for jobs to take them, or until `KEEP_MINUTES` has passed, and try again.                                                                 |
+| `507`  | `POST /files`            | The uploads that wait for a job already hold `MAX_WAITING_BYTES` bytes, or this one would pass it. The response carries `Connection: close`. Wait for jobs to take uploads, or until `KEEP_MINUTES` has passed, and try again.      |
 | `500`  | any route                | A fault of the server outside GraphQL. The body is `{"error":"Something went wrong."}`. Read the log with `docker compose logs api`.                                                                                                |
 
 On the subscription socket, a key that is missing or wrong does not give a status: the connection is closed with the close code `4403` (`Forbidden`) of `graphql-ws`. A missing key is never a GraphQL error.

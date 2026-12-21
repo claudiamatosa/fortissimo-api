@@ -19,7 +19,7 @@ npm run typecheck  # TypeScript
 npm run test:real  # the real models, when REAL_FILES names a folder with songs and sheet music
 ```
 
-`PORT`, `DATA_DIR`, `MODELS_DIR`, `KEEP_MINUTES`, `MAX_QUEUE`, `API_KEY`, `ALLOWED_ORIGINS`, `NODE_ENV` and `ENGINE` set how the server runs, as read in `src/config.ts`.
+`PORT`, `DATA_DIR`, `MODELS_DIR`, `KEEP_MINUTES`, `MAX_QUEUE`, `MAX_WAITING_BYTES`, `API_KEY`, `ALLOWED_ORIGINS`, `NODE_ENV` and `ENGINE` set how the server runs, as read in `src/config.ts`.
 
 ## Run it in a container
 
@@ -37,7 +37,7 @@ The health check runs every 2 seconds during the first 20 seconds (`--start-peri
 
 The first job of each kind downloads the models of that kind into the volume `fortissimo-api_models`: 438 MB in all (264 MB for recordings and 175 MB for sheet music), which added about 37 seconds to the first recording job and 31 seconds to the first sheet music job on the machine where this was measured. This is the only time the container contacts the network. Later starts download nothing.
 
-Set `API_KEY`, `ALLOWED_ORIGINS`, `KEEP_MINUTES`, `MAX_QUEUE` and `ENGINE` in the environment of the host, or in a `.env` file beside `compose.yaml`. The Settings section of the guide [Host it yourself](site/guides/hosting.md#settings) lists them with the defaults. Set an `API_KEY` before opening the port to a network: without one the server is open.
+Set `API_KEY`, `ALLOWED_ORIGINS`, `KEEP_MINUTES`, `MAX_QUEUE`, `MAX_WAITING_BYTES` and `ENGINE` in the environment of the host, or in a `.env` file beside `compose.yaml`. The Settings section of the guide [Host it yourself](site/guides/hosting.md#settings) lists them with the defaults. Set an `API_KEY` before opening the port to a network: without one the server is open.
 
 `compose.yaml` publishes the port on `127.0.0.1` only. To open it to a network, change it to `"4000:4000"`.
 
@@ -64,7 +64,7 @@ Measured in the container on Linux (arm64) with `MALLOC_MMAP_THRESHOLD_=131072`,
 
 A recording of two minutes took 141 seconds, a recording of 9 minutes 50 seconds 750 to 754 seconds and two pages of sheet music 50 seconds, once the models were in the volume. Jobs run one at a time: a job that is sent while another runs waits as `QUEUED`. A recording longer than 10 minutes is refused as `TOO_LONG` after 2 seconds, with 297 MiB held.
 
-What counts toward the limit `mem_limit: 4g` (and `memswap_limit: 4g`, so that swap on the host does not hide it) is the process only. The longest recording leaves about 0.48 GiB. The uploads and results are on disk and do not count: with five more uploads of 150 MB waiting (850 MiB in `/data` at the peak), a recording of 9 minutes 50 seconds peaked at 3.52 GiB, against 3.48 GiB without them, and ended `DONE` with no kill and no restart. The disk may hold up to 200 waiting uploads of 200 MB each for `KEEP_MINUTES`, so about 40 GB at the most, plus the results (about 100 MB of backing track for the longest recording). A container that goes over the memory limit is stopped, and the running and the waiting jobs are lost.
+What counts toward the limit `mem_limit: 4g` (and `memswap_limit: 4g`, so that swap on the host does not hide it) is the process only. The longest recording leaves about 0.48 GiB. The uploads and results are on disk and do not count: with five more uploads of 150 MB waiting (850 MiB in `/data` at the peak), a recording of 9 minutes 50 seconds peaked at 3.52 GiB, against 3.48 GiB without them, and ended `DONE` with no kill and no restart. The uploads that wait for a job hold at most `MAX_WAITING_BYTES` together (2 GiB by default) for `KEEP_MINUTES`, so the disk holds that much at the most, plus the results (about 100 MB of backing track for the longest recording). A container that goes over the memory limit is stopped, and the running and the waiting jobs are lost.
 
 ## Memory
 

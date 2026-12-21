@@ -63,6 +63,7 @@ export function createResolvers({ config, queue, files, fileBytes }: Dependencie
         files: SHEET_LIMITS.files,
         queue: config.maxQueue,
         keepMinutes: config.keepMinutes,
+        waitingBytes: config.maxWaitingBytes,
       }),
     },
 

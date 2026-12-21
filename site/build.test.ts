@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSite, GUIDES } from './build.ts';
 
-/** CSS that asks another site for something, also with no protocol. */
+/** CSS that loads something from another site, also with no protocol. */
 const OTHER_SITE_CSS = /url\(\s*['"]?(?:https?:)?\/\//i;
 
 const scratch = join(import.meta.dirname, '../.tmp');

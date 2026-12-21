@@ -35,6 +35,7 @@ describe('hosting.md', () => {
       'ENGINE',
       'KEEP_MINUTES',
       'MAX_QUEUE',
+      'MAX_WAITING_BYTES',
       'MODELS_DIR',
       'NODE_ENV',
       'PORT',
@@ -47,9 +48,16 @@ describe('hosting.md', () => {
     const rows = [...hosting.matchAll(/^\| `([A-Z_]+)`\s*\|.*\|\s*(Yes|No)\s*\|$/gm)];
     const described = rows.filter((row) => row[2] === 'Yes').map((row) => row[1]);
 
-    expect(passed.sort()).toEqual(['ALLOWED_ORIGINS', 'API_KEY', 'ENGINE', 'KEEP_MINUTES', 'MAX_QUEUE']);
+    expect(passed.sort()).toEqual([
+      'ALLOWED_ORIGINS',
+      'API_KEY',
+      'ENGINE',
+      'KEEP_MINUTES',
+      'MAX_QUEUE',
+      'MAX_WAITING_BYTES',
+    ]);
     expect(described.sort()).toEqual(passed);
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(10);
   });
 
   it('does not tell the reader to set a variable that compose.yaml does not pass in a .env file', () => {
@@ -152,7 +160,7 @@ describe('limits-and-failures.md', () => {
     // The status of an error in Express is 4xx or 500: a body that is not JSON, or one that is too large.
     for (const status of ['400', '413', '500']) statuses.add(status);
 
-    expect([...statuses].sort()).toEqual(['201', '400', '401', '403', '404', '413', '429', '500']);
+    expect([...statuses].sort()).toEqual(['201', '400', '401', '403', '404', '413', '429', '500', '507']);
     for (const status of statuses) expect(limits, status).toMatch(new RegExp(`\\b${status}\\b`));
   });
 

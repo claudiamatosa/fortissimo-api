@@ -81,7 +81,7 @@ describe('POST /files', () => {
     expect(response.status).toBe(400);
   });
 
-  it('answers 413 over the limit and leaves no file behind', async () => {
+  it('responds with 413 over the limit and leaves no file behind', async () => {
     const { url, dataDir } = await startServer({}, { fileBytes: 10 });
 
     const response = await upload(url, 'song.mp3', 'x'.repeat(11));
@@ -198,7 +198,7 @@ describe('a request that does not end well after the file part', () => {
 });
 
 describe('uploads that wait for a job', () => {
-  it('answers 429 with a JSON body when as many wait as the server allows, until a job takes one', async () => {
+  it('responds with 429 with a JSON body when as many wait as the server allows, until a job takes one', async () => {
     const { url, dataDir } = await startServer({}, { waitingFiles: 2 });
     const first = await uploaded(url, 'one.mp3');
     await uploaded(url, 'two.mp3');
@@ -224,6 +224,72 @@ describe('uploads that wait for a job', () => {
     // The job holds the file, so the place is free at once, even while the job runs.
     expect((await upload(url, 'two.mp3')).status).toBe(201);
     await waitForState(url, started.data.transcribeRecording.id, ['DONE']);
+  });
+});
+
+describe('the bytes of the uploads that wait for a job', () => {
+  // The least that readConfig accepts is one file of 200 MB. A test sets the limit through the Config it passes to
+  // createServer, which does not go through readConfig, so that a small limit can be used.
+  const small = { maxWaitingBytes: 20 };
+
+  it('responds with 201 up to the limit, then 507 with a JSON body and nothing left on disk', async () => {
+    const { url, dataDir } = await startServer(small);
+    expect((await upload(url, 'one.mp3', 'x'.repeat(10))).status).toBe(201);
+    expect((await upload(url, 'two.mp3', 'x'.repeat(10))).status).toBe(201);
+
+    const refused = await upload(url, 'three.mp3', 'x');
+
+    expect(refused.status).toBe(507);
+    expect(await refused.json()).toEqual({ error: expect.any(String) });
+    expect(await filesOnDisk(dataDir)).toHaveLength(2);
+  });
+
+  it('stops an upload that passes the limit while it arrives, and removes the part that was written', async () => {
+    const { url, dataDir } = await startServer(small);
+    await uploaded(url, 'one.mp3');
+
+    const refused = await upload(url, 'big.mp3', 'x'.repeat(30));
+
+    expect(refused.status).toBe(507);
+    expect(await filesOnDisk(dataDir)).toHaveLength(1);
+    expect((await upload(url, 'ok.mp3', 'x'.repeat(15))).status).toBe(201);
+  });
+
+  it('responds with 429 before 507 when both limits are reached', async () => {
+    const { url } = await startServer(small, { waitingFiles: 1 });
+    await upload(url, 'one.mp3', 'x'.repeat(20));
+
+    expect((await upload(url, 'two.mp3')).status).toBe(429);
+  });
+
+  it('responds with 413 for a file that is larger than the file limit, also when the bytes would fit', async () => {
+    const { url } = await startServer({ maxWaitingBytes: 1000 }, { fileBytes: 10 });
+
+    expect((await upload(url, 'big.mp3', 'x'.repeat(11))).status).toBe(413);
+  });
+
+  it('accepts an upload again after a job takes a file', async () => {
+    const { url } = await startServer(small);
+    const first = await uploaded(url, 'one.mp3');
+    expect((await upload(url, 'two.mp3', 'x'.repeat(16))).status).toBe(507);
+
+    const started = await graphql(url, 'mutation($file: ID!) { transcribeRecording(file: $file) { id } }', {
+      file: first,
+    });
+    await waitForState(url, started.data.transcribeRecording.id, ['DONE']);
+
+    expect((await upload(url, 'three.mp3', 'x'.repeat(16))).status).toBe(201);
+  });
+
+  it('accepts an upload again after the keep time has passed', async () => {
+    // Overrides do not go through readConfig, so a test can use a keep time of 0.6 seconds.
+    const { url, dataDir } = await startServer({ ...small, keepMinutes: 0.01 });
+    await uploaded(url, 'one.mp3');
+    expect((await upload(url, 'two.mp3', 'x'.repeat(16))).status).toBe(507);
+
+    await untilEmpty(dataDir);
+
+    expect((await upload(url, 'three.mp3', 'x'.repeat(16))).status).toBe(201);
   });
 });
 

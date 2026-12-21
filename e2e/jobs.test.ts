@@ -353,9 +353,9 @@ describe('file IDs', () => {
 
 describe('limits', () => {
   it('shows the limits of the server', async () => {
-    const { url } = await startServer({ maxQueue: 3, keepMinutes: 7 });
+    const { url } = await startServer({ maxQueue: 3, keepMinutes: 7, maxWaitingBytes: 1234 });
 
-    const result = await graphql(url, '{ limits { seconds fileBytes files queue keepMinutes } }');
+    const result = await graphql(url, '{ limits { seconds fileBytes files queue keepMinutes waitingBytes } }');
 
     expect(result.data.limits).toEqual({
       seconds: 600,
@@ -363,6 +363,7 @@ describe('limits', () => {
       files: 200,
       queue: 3,
       keepMinutes: 7,
+      waitingBytes: 1234,
     });
   });
 });

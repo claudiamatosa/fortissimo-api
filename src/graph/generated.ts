@@ -115,6 +115,8 @@ export type Limits = {
   queue: Scalars['Int']['output'];
   /** The longest music that can be turned into a score, in seconds. */
   seconds: Scalars['Int']['output'];
+  /** The most bytes that all the uploads waiting for a job can hold together. An upload that would pass it is refused with the status `507`. It is a Float because it can be larger than a 32-bit integer. */
+  waitingBytes: Scalars['Float']['output'];
 };
 
 /** A part of a piece, such as a movement or a variation. */
@@ -404,6 +406,7 @@ export type LimitsResolvers<ContextType = any, ParentType extends ResolversParen
   keepMinutes?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   queue?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   seconds?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  waitingBytes?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 };
 
 export type MovementResolvers<ContextType = any, ParentType extends ResolversParentTypes['Movement'] = ResolversParentTypes['Movement']> = {

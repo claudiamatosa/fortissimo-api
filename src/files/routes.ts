@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import busboy from 'busboy';
 import { Router } from 'express';
-import { type FileStore, TooLarge, TooManyWaiting } from './fileStore.ts';
+import { type FileStore, TooLarge, TooManyBytes, TooManyWaiting } from './fileStore.ts';
 
 /** Routes for uploads and for the files that jobs made. */
 export function fileRoutes(files: FileStore, fileBytes: number): Router {
@@ -18,6 +18,13 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
         .status(429)
         .set('Connection', 'close')
         .json({ error: 'Too many uploads are waiting for a job. Try again later.' });
+      return;
+    }
+    if (files.fullBytes()) {
+      res
+        .status(507)
+        .set('Connection', 'close')
+        .json({ error: 'The uploads that wait for a job hold too many bytes. Try again later.' });
       return;
     }
     let parser: busboy.Busboy;
@@ -42,6 +49,7 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
     const refuse = (error: unknown) => {
       req.unpipe(parser);
       if (error instanceof TooLarge) answer(413, { error: error.message });
+      else if (error instanceof TooManyBytes) answer(507, { error: error.message });
       else if (error instanceof TooManyWaiting) answer(429, { error: error.message });
       else answer(400, { error: 'The file could not be read.' });
     };

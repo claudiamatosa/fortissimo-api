@@ -27,7 +27,7 @@ RUN test -f node_modules/@claudiamatosa/fortissimo-core/dist/engine/types.js \
  || { echo "Pruning removed dist of fortissimo-core or homr-web" >&2; exit 1; }
 
 FROM ${NODE_IMAGE}
-# ffmpeg decodes the recordings and cuts the backing track. The shared libraries that onnxruntime-node and
+# ffmpeg decodes the recordings. The shared libraries that onnxruntime-node and
 # @napi-rs/canvas load are in the base image.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg \

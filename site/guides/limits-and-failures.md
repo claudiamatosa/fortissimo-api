@@ -77,9 +77,9 @@ Try: play the file in a player first. Then convert it, for example with `ffmpeg 
 
 ### `DOWNLOAD`
 
-A model for recordings could not be downloaded, did not have the expected size, or did not match the expected SHA-256 fingerprint. The cause is usually that the server can't reach `huggingface.co`, or that the disk for `MODELS_DIR` is full or can't be written. A part of a download is never used.
+A model for recordings could not be downloaded, did not have the expected size, or did not match the expected SHA-256 fingerprint. The cause is usually that the server can't reach `huggingface.co` or the hosts it redirects downloads to, or that the disk for `MODELS_DIR` is full or can't be written. A part of a download is never used.
 
-Try: run `docker compose logs api`, where the line of the job has the cause, and check that the container can reach `huggingface.co` and has room in the volume `fortissimo-api_models`. Then upload the file again. If the fingerprint is wrong again, the file at the address is not the pinned one: see [Models and licences](models-and-licences.md).
+Try: run `docker compose logs api`, where the line of the job has the cause, and check that the container can reach `huggingface.co` and the hosts it redirects downloads to, and has room in the volume `fortissimo-api_models`. Then upload the file again. If the fingerprint is wrong again, the file at the address is not the pinned one: see [Models and licences](models-and-licences.md).
 
 ### `NO_MELODY`
 

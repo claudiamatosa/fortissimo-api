@@ -198,7 +198,7 @@ enum FailureReason {
   READING_DOWNLOAD
 
   """
-  A file is larger than `Limits.fileBytes`, or there are more files or pages than `Limits.files`.
+  A file is larger than `Limits.fileBytes`, the files are larger than `Limits.fileBytes` together, there are more files or pages than `Limits.files`, or a picture is too large to be read.
   """
   TOO_LARGE
 
@@ -423,7 +423,7 @@ type Limits {
   seconds: Int!
 
   """
-  The largest file that can be uploaded, in bytes. It is a Float because it is larger than a 32-bit integer.
+  The largest file that can be uploaded, in bytes. It is a Float, as `waitingBytes` is, so that a larger limit fits.
   """
   fileBytes: Float!
 
@@ -438,7 +438,7 @@ type Limits {
   queue: Int!
 
   """
-  The minutes that the uploads and results of a job are kept after the job ends.
+  The minutes that an upload waits for a job before it is deleted, and that a job and the results are kept after the job ends.
   """
   keepMinutes: Int!
 

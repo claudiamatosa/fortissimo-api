@@ -41,7 +41,7 @@ export type FailureReason =
   | 'SOUND'
   /** A time signature that cannot be used was found. */
   | 'TIME_SIGNATURE'
-  /** A file is larger than `Limits.fileBytes`, or there are more files or pages than `Limits.files`. */
+  /** A file is larger than `Limits.fileBytes`, the files are larger than `Limits.fileBytes` together, there are more files or pages than `Limits.files`, or a picture is too large to be read. */
   | 'TOO_LARGE'
   /** The music is longer than `Limits.seconds`. */
   | 'TOO_LONG'
@@ -105,11 +105,11 @@ export type Level =
 /** The limits of the server and how long things are kept. */
 export type Limits = {
   __typename?: 'Limits';
-  /** The largest file that can be uploaded, in bytes. It is a Float because it is larger than a 32-bit integer. */
+  /** The largest file that can be uploaded, in bytes. It is a Float, as `waitingBytes` is, so that a larger limit fits. */
   fileBytes: Scalars['Float']['output'];
   /** The most files or pages that one `readSheetMusic` job can read. */
   files: Scalars['Int']['output'];
-  /** The minutes that the uploads and results of a job are kept after the job ends. */
+  /** The minutes that an upload waits for a job before it is deleted, and that a job and the results are kept after the job ends. */
   keepMinutes: Scalars['Int']['output'];
   /** The most jobs that can wait in line. A job that does not fit is a GraphQL error. */
   queue: Scalars['Int']['output'];

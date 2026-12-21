@@ -94,3 +94,5 @@ The documentation is at https://claudiamatosa.github.io/fortissimo-api/: a refer
 ## Licence
 
 AGPL-3.0-only.
+
+What is known about the licence of the HTDemucs weights, which the server downloads for recordings, is in [Models and licences](site/guides/models-and-licences.md#htdemucs).

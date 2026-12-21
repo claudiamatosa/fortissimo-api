@@ -234,6 +234,21 @@ describe('models-and-licences.md', () => {
     );
   });
 
+  it('quotes what the authors of Demucs wrote about the licence of the HTDemucs weights, with the sources', () => {
+    const entry = models.slice(models.indexOf('### HTDemucs'), models.indexOf('### Beat This!'));
+
+    expect(entry).toContain(
+      '> The model weights are not covered by the MIT license, and are provided only for scientific purposes.',
+    );
+    expect(entry).toContain('https://github.com/facebookresearch/demucs/issues/327');
+    expect(entry).toContain(
+      '> The license of the weights is not clear: MusDB contains some data that were only usable for research purpose. I sadly cannot help granting a license, both coming from Meta custom data, or from the original MusDB data.',
+    );
+    expect(entry).toContain('https://github.com/adefossez/demucs');
+    expect(entry).not.toMatch(/see the model page/i);
+    expect(read('README.md')).toContain('site/guides/models-and-licences.md#htdemucs');
+  });
+
   it('gives the address, the size and the fingerprint of every model', () => {
     for (const model of [...Object.values(AUDIO_MODELS), ...MODELS]) {
       expect(models, model.url).toContain(model.url);

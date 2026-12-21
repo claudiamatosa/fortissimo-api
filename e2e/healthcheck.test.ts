@@ -22,7 +22,7 @@ const portOf = (url: string) => new URL(url).port;
 describe('healthcheck.mjs', () => {
   afterEach(closeServers);
 
-  it('exits 0 when the server answers', async () => {
+  it('exits 0 when the server responds with 200', async () => {
     const server = await startServer();
     expect(await check({ PORT: portOf(server.url) })).toBe(0);
   });

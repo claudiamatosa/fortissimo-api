@@ -1,4 +1,5 @@
-// Run by the HEALTHCHECK of the image, with no curl: asks the server for `{ __typename }` and exits 0 when it answers.
+// Run by the HEALTHCHECK of the image, with no curl: posts `{ __typename }` to the server and exits 0 when the response
+// is 200 and holds `data.__typename`.
 const port = process.env.PORT || 4000;
 const headers = { 'content-type': 'application/json' };
 if (process.env.API_KEY) headers.authorization = `Bearer ${process.env.API_KEY}`;

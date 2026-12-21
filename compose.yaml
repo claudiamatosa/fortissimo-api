@@ -1,3 +1,6 @@
+# The name sets the names of the volumes, whatever the folder is called.
+name: fortissimo-api
+
 services:
   api:
     build: .
@@ -11,14 +14,18 @@ services:
       # Origins that may call the API from a browser, separated by commas.
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
     volumes:
-      # The models, 435 MB, downloaded on the first job and kept between runs.
+      # The models, 419 MB, downloaded on the first job and kept between runs.
       - models:/models
+      # Uploads and results, on disk. The server empties the folder when it starts. Up to 200 waiting uploads of 200 MB
+      # each stay for KEEP_MINUTES, so the folder may hold about 40 GB, plus results. Disk is not counted in mem_limit.
+      - data:/data
     tmpfs:
-      # Uploads and results, kept in memory and gone when the container stops. A full folder makes uploads and jobs fail.
-      - /data:size=2g,uid=1000,gid=1000
-      # Temporary files of ffmpeg and the libraries.
-      - /tmp:size=512m,uid=1000,gid=1000
+      # Nothing was written here during a recording of 10 minutes or a sheet music job (du showed 0 MB), so it is small.
+      - /tmp:size=64m,uid=1000,gid=1000
+    # A recording of 10 minutes peaks at 3.5 GiB. When the process goes over the limit, the container is stopped and
+    # the running and waiting jobs are lost.
     mem_limit: 4g
+    memswap_limit: 4g
     init: true
     restart: unless-stopped
     read_only: true
@@ -28,3 +35,4 @@ services:
 
 volumes:
   models:
+  data:

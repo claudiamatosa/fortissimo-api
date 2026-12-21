@@ -39,6 +39,8 @@ jobs:
 
   image:
     name: Image
+    # A registry or a mirror outside this repository may fail, and that must not block a push.
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

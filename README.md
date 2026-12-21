@@ -26,11 +26,13 @@ The image holds the server, ffmpeg and nothing that builds code. It runs as the 
 
 ```sh
 docker compose up -d --build   # builds the image and starts the server
-docker compose ps              # shows "healthy" after a few seconds
-docker compose down            # stops it; the models stay in the volume
+docker compose ps              # shows "healthy" after about 5 to 10 seconds
+docker compose down            # stops it; the volumes stay
 ```
 
-The first job of each kind downloads its models into the volume `models`: about 435 MB in all, which added about 37 seconds to the first recording job and 31 seconds to the first sheet music job on the machine where this was measured. This is the only time the container contacts the network. Later starts download nothing.
+The health check runs every 2 seconds during the first 20 seconds (`--start-period` and `--start-interval`, which need Docker 25 or later; 29.9.3 was used here), then every 30 seconds.
+
+The first job of each kind downloads its models into the volume `fortissimo-api_models`: 419 MB in all (264 MB for recordings and 155 MB for sheet music), which added about 37 seconds to the first recording job and 31 seconds to the first sheet music job on the machine where this was measured. This is the only time the container contacts the network. Later starts download nothing.
 
 Set these in the environment of the host, or in a `.env` file beside `compose.yaml`:
 
@@ -41,23 +43,30 @@ Set these in the environment of the host, or in a `.env` file beside `compose.ya
 
 `compose.yaml` publishes the port on `127.0.0.1` only. To open it to a network, change it to `"4000:4000"`.
 
-| Volume    | Holds                                                                                                                                               |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/models` | The models, in the named volume `models`. Remove it with `docker volume rm fortissimo-api_models`.                                                  |
-| `/data`   | Uploads and results, in memory (`tmpfs`, 2 GB). The contents are gone when the container stops. When it is full, uploads are refused and jobs fail. |
-| `/tmp`    | Temporary files, in memory (`tmpfs`, 512 MB).                                                                                                       |
+| Volume    | Holds                                                                                                                                                                                                               |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/models` | The models, in the volume `fortissimo-api_models`. Remove it with `docker volume rm fortissimo-api_models`.                                                                                                         |
+| `/data`   | Uploads and results, in the volume `fortissimo-api_data`, on disk. The server empties the folder when it starts, so nothing is kept after a restart. Remove the volume with `docker volume rm fortissimo-api_data`. |
+| `/tmp`    | Temporary files, in memory (`tmpfs`, 64 MB). Nothing was written here in the measurements below.                                                                                                                    |
 
-The rest of the file system is read only, all capabilities are dropped and the container can't gain privileges. The health check is `healthcheck.mjs`, which asks `{ __typename }` with the key, if one is set.
+The rest of the file system is read only, all capabilities are dropped and the container can't gain privileges.
 
-Memory, measured in the container on Linux (arm64) with `MALLOC_MMAP_THRESHOLD_=131072`, which the image sets:
+The health check is `healthcheck.mjs`, which posts `{ __typename }` with the key, if one is set.
 
-| Job                      | Peak          | After the job                            |
-| ------------------------ | ------------- | ---------------------------------------- |
-| Recording of two minutes | 2.6 to 2.8 GB | 150 to 235 MB, also after three in a row |
-| Recording of 9 minutes 50 seconds, the longest that the server accepts | 3.5 GB | 300 MB (after a sheet music job that followed it) |
-| Sheet music of two pages | 1.2 GB        | 100 to 370 MB                            |
+### Memory and disk
 
-A recording of two minutes took 141 seconds, a recording of 9 minutes 50 seconds 754 seconds and two pages of sheet music 50 seconds, once the models were in the volume. The limit `mem_limit: 4g` leaves about 0.5 GB over the peak of the longest recording, so do not lower it. Jobs run one at a time: a job that is sent while another runs waits as `QUEUED`. A recording longer than 10 minutes is refused as `TOO_LONG` after 2 seconds, with no extra memory.
+Measured in the container on Linux (arm64) with `MALLOC_MMAP_THRESHOLD_=131072`, which the image sets. Figures are GiB and MiB, as `docker stats` prints them.
+
+| Job                                                      | Peak           | After the job                                      |
+| -------------------------------------------------------- | -------------- | -------------------------------------------------- |
+| Recording of two minutes                                 | 2.6 to 2.7 GiB | 151 to 235 MiB, also after three in a row          |
+| Recording of 9 minutes 50 seconds, the longest accepted  | 3.52 GiB       | 299 MiB (after a sheet music job that followed it) |
+| Sheet music of two pages, on its own                     | 1.2 GiB        | 101 to 369 MiB                                     |
+| Sheet music of two pages, right after the long recording | 1.8 GiB        | 299 MiB                                            |
+
+A recording of two minutes took 141 seconds, a recording of 9 minutes 50 seconds 750 to 754 seconds and two pages of sheet music 50 seconds, once the models were in the volume. Jobs run one at a time: a job that is sent while another runs waits as `QUEUED`. A recording longer than 10 minutes is refused as `TOO_LONG` after 2 seconds, with 297 MiB held.
+
+What counts toward the limit `mem_limit: 4g` (and `memswap_limit: 4g`, so that swap on the host does not hide it) is the process only. The longest recording leaves about 0.48 GiB. The uploads and results are on disk and do not count: with five more uploads of 150 MB waiting (850 MiB in `/data` at the peak), a recording of 9 minutes 50 seconds peaked at 3.52 GiB, against 3.48 GiB without them, and ended `DONE` with no kill and no restart. The disk may hold up to 200 waiting uploads of 200 MB each for `KEEP_MINUTES`, so about 40 GB at the most, plus the results (about 100 MB of backing track for the longest recording). A container that goes over the memory limit is stopped, and the running and the waiting jobs are lost.
 
 ## Memory
 

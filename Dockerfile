@@ -3,7 +3,7 @@ ARG NODE_IMAGE=node:24.18.1-bookworm-slim@sha256:235600a8101ab264e117b1768e92553
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app
-# Two dependencies come from GitHub and build themselves in a prepare script, which needs git.
+# Two dependencies come from GitHub and are built by a prepare script, which needs git.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git \
  && rm -rf /var/lib/apt/lists/*
@@ -11,7 +11,7 @@ COPY package.json package-lock.json ./
 # The install script of onnxruntime-node would download CUDA libraries from outside the lock file.
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 RUN npm ci
-# Fails the build when a git dependency was installed without the folder that its prepare script makes.
+# Fails the build when a git dependency was installed without the folder that a prepare script makes.
 RUN test -f node_modules/@claudiamatosa/fortissimo-core/dist/engine/types.js \
  && test -f node_modules/@claudiamatosa/homr-web/dist/node/index.js \
  || { echo "A prepare script did not run: dist is missing in fortissimo-core or homr-web" >&2; exit 1; }
@@ -53,5 +53,5 @@ ENV MALLOC_MMAP_THRESHOLD_=131072
 VOLUME ["/data", "/models"]
 USER node
 EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["node", "healthcheck.mjs"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --start-interval=2s --retries=3 CMD ["node", "healthcheck.mjs"]
 CMD ["node", "dist/main.js"]

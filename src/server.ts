@@ -25,6 +25,8 @@ export interface Parts {
   run?: Run;
   /** The largest upload, in bytes, in place of the 200 MB of the limits. For tests. */
   fileBytes?: number;
+  /** The most uploads that may wait for a job at once, in place of the 200 of the limits. For tests. */
+  waitingFiles?: number;
 }
 
 export interface RunningServer {
@@ -41,7 +43,10 @@ const answerError: ErrorRequestHandler = (error, _req, res, next) => {
 
 export async function createServer(config: Config, parts: Parts = {}): Promise<RunningServer> {
   const fileBytes = parts.fileBytes ?? SHEET_LIMITS.fileBytes;
-  const files = await openFileStore(config.dataDir);
+  const files = await openFileStore(config.dataDir, {
+    keepMinutes: config.keepMinutes,
+    waiting: parts.waitingFiles ?? SHEET_LIMITS.files,
+  });
   const queue = createQueue({
     run: parts.run ?? runInThread(config.engine, config.modelsDir),
     files,
@@ -53,7 +58,16 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   const app = express();
   app.disable('x-powered-by');
   const http = createHttpServer(app);
-  const sockets = new WebSocketServer({ server: http, path: '/graphql', maxPayload: 100 * 1024 });
+  const sockets = new WebSocketServer({
+    server: http,
+    path: '/graphql',
+    maxPayload: 100 * 1024,
+    // A browser sends Origin, and a page of another site must not open the socket. A program sends none.
+    verifyClient: ({ origin }, done) => {
+      if (!origin || config.allowedOrigins.includes(origin)) done(true);
+      else done(false, 403, 'Forbidden');
+    },
+  });
   const socketServer = useServer(
     {
       schema,
@@ -101,6 +115,7 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
       http.closeAllConnections();
       await new Promise<void>((resolve) => http.close(() => resolve()));
       await queue.close();
+      await files.close();
       await apollo.stop();
     },
   };

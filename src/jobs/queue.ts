@@ -110,10 +110,17 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
     running = { id, controller, settled };
   };
 
+  /** Sends the readers of the waiting jobs from this place on a new copy, because their place in line changed. */
+  const renumber = (from: number) => {
+    for (const id of waiting.slice(from)) change(id, {});
+  };
+
   const next = () => {
     if (closed || running) return;
     const id = waiting.shift();
-    if (id) start(id);
+    if (!id) return;
+    start(id);
+    renumber(0);
   };
 
   const cancelRunning = () => {
@@ -147,8 +154,10 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
       const job = jobs.get(id);
       if (!job || isEnded(job)) return job;
       if (job.state === 'QUEUED') {
-        waiting.splice(waiting.indexOf(id), 1);
+        const index = waiting.indexOf(id);
+        waiting.splice(index, 1);
         end(id, 'CANCELLED');
+        renumber(index);
       } else {
         cancelRunning();
       }

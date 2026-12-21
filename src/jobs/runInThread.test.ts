@@ -101,6 +101,9 @@ describe('runInThread', () => {
         add: async () => file('x'),
         addBytes: async (name: string, bytes: Uint8Array) => ({ id: 'backing', name, bytes: bytes.length, path: '/x' }),
         get: () => undefined,
+        take: () => {},
+        full: () => false,
+        close: async () => {},
         remove: async (ids: string[]) => {
           removed.push(...ids);
         },

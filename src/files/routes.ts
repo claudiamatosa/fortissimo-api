@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import busboy from 'busboy';
 import { Router } from 'express';
-import { type FileStore, TooLarge } from './fileStore.ts';
+import { type FileStore, TooLarge, TooManyWaiting } from './fileStore.ts';
 
 /** Routes for uploads and for the files that jobs made. */
 export function fileRoutes(files: FileStore, fileBytes: number): Router {
@@ -11,6 +11,13 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
   router.post('/files', (req, res) => {
     if (!req.is('multipart/form-data')) {
       res.status(400).json({ error: 'Send the file as multipart/form-data, in a field named "file".' });
+      return;
+    }
+    if (files.full()) {
+      res
+        .status(429)
+        .set('Connection', 'close')
+        .json({ error: 'Too many uploads are waiting for a job. Try again later.' });
       return;
     }
     let parser: busboy.Busboy;
@@ -35,6 +42,7 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
     const refuse = (error: unknown) => {
       req.unpipe(parser);
       if (error instanceof TooLarge) answer(413, { error: error.message });
+      else if (error instanceof TooManyWaiting) answer(429, { error: error.message });
       else answer(400, { error: 'The file could not be read.' });
     };
 

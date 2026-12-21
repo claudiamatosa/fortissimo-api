@@ -28,6 +28,8 @@ export function createResolvers({ config, queue, files, fileBytes }: Dependencie
   const claimed = new Set<string>();
   // The name of the upload of a recording, which RecordingScore.musicXml uses as the title.
   const titles = new WeakMap<StoredRecordingResult, string>();
+  // The MusicXML of each level of a result, built once, because one request can ask for it many times.
+  const written = new WeakMap<StoredRecordingResult, Map<string, string>>();
 
   /** The uploads with these IDs. Nothing is taken until `claim` is called, so a mutation that fails leaves them be. */
   const uploads = (ids: string[]): StoredFile[] => {
@@ -44,6 +46,7 @@ export function createResolvers({ config, queue, files, fileBytes }: Dependencie
     try {
       const job = queue.add(input);
       for (const file of taken) claimed.add(file.id);
+      files.take(taken.map((file) => file.id));
       return job;
     } catch (error) {
       if (error instanceof QueueFull) throw refuse('QUEUE_FULL', error.message);
@@ -129,7 +132,14 @@ export function createResolvers({ config, queue, files, fileBytes }: Dependencie
     RecordingScore: {
       musicXml(score, { level }) {
         const difficulty = fromEnumName(DIFFICULTIES, level ?? 'BEGINNER') ?? 'Beginner';
-        return toMusicXml(makeScore(score.notes, score.beats, difficulty), titles.get(score) ?? 'Recording', 'Violin');
+        const levels = written.get(score) ?? new Map<string, string>();
+        written.set(score, levels);
+        let xml = levels.get(difficulty);
+        if (xml === undefined) {
+          xml = toMusicXml(makeScore(score.notes, score.beats, difficulty), titles.get(score) ?? 'Recording', 'Violin');
+          levels.set(difficulty, xml);
+        }
+        return xml;
       },
       backingUrl: (score) => `/files/${score.backingFile}`,
     },

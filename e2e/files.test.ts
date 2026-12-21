@@ -3,7 +3,7 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeServers, startServer, upload } from './server.ts';
+import { closeServers, graphql, startServer, upload, uploaded, waitForState } from './server.ts';
 
 afterEach(closeServers);
 
@@ -136,6 +136,36 @@ describe('POST /files', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(await filesOnDisk(dataDir)).toEqual([]);
+  });
+});
+
+describe('uploads that wait for a job', () => {
+  it('answers 429 with a JSON body when as many wait as the server allows, until a job takes one', async () => {
+    const { url, dataDir } = await startServer({}, { waitingFiles: 2 });
+    const first = await uploaded(url, 'one.mp3');
+    await uploaded(url, 'two.mp3');
+
+    const refused = await upload(url, 'three.mp3');
+
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: expect.any(String) });
+    expect(await filesOnDisk(dataDir)).toHaveLength(2);
+
+    const started = await graphql(url, 'mutation($file: ID!) { transcribeRecording(file: $file) { id } }', {
+      file: first,
+    });
+    await waitForState(url, started.data.transcribeRecording.id, ['DONE']);
+    expect((await upload(url, 'three.mp3')).status).toBe(201);
+  });
+
+  it('counts an upload again as waiting only until a job takes it', async () => {
+    const { url } = await startServer({}, { waitingFiles: 1 });
+    const file = await uploaded(url, 'one.mp3');
+    const started = await graphql(url, 'mutation($file: ID!) { transcribeRecording(file: $file) { id } }', { file });
+
+    // The job holds the file, so the place is free at once, even while the job runs.
+    expect((await upload(url, 'two.mp3')).status).toBe(201);
+    await waitForState(url, started.data.transcribeRecording.id, ['DONE']);
   });
 });
 

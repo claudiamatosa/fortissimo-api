@@ -156,6 +156,57 @@ describe('ALLOWED_ORIGINS', () => {
   });
 });
 
+describe('the origin of the socket', () => {
+  /** Opens a socket with these headers and answers how the handshake ended. */
+  function open(url: string, headers: Record<string, string>): Promise<string> {
+    const socket = new WebSocket(`${url.replace('http', 'ws')}/graphql`, 'graphql-transport-ws', { headers });
+    return new Promise((resolve) => {
+      socket.on('open', () => {
+        socket.close();
+        resolve('open');
+      });
+      socket.on('unexpected-response', (_request, response) => {
+        resolve(`refused ${response.statusCode}`);
+        socket.terminate();
+      });
+      socket.on('error', () => {});
+    });
+  }
+  const allowed = ['https://app.example'];
+
+  it('accepts a request without Origin, which is a program and not a browser', async () => {
+    const { url } = await startServer({ allowedOrigins: allowed });
+
+    expect(await open(url, {})).toBe('open');
+  });
+
+  it('accepts a listed origin', async () => {
+    const { url } = await startServer({ allowedOrigins: allowed });
+
+    expect(await open(url, { origin: 'https://app.example' })).toBe('open');
+  });
+
+  it('refuses another origin with 403 at the handshake', async () => {
+    const { url } = await startServer({ allowedOrigins: allowed });
+
+    expect(await open(url, { origin: 'https://evil.example' })).toBe('refused 403');
+  });
+
+  it('refuses another origin when an API key is set, even with the key in the headers', async () => {
+    const { url } = await startServer({ allowedOrigins: allowed, apiKey: KEY });
+
+    expect(await open(url, { origin: 'https://evil.example' })).toBe('refused 403');
+    expect(await open(url, { origin: 'https://evil.example', ...bearer(KEY) })).toBe('refused 403');
+  });
+
+  it('refuses every origin when none is listed, and accepts a request without Origin', async () => {
+    const { url } = await startServer();
+
+    expect(await open(url, { origin: 'https://app.example' })).toBe('refused 403');
+    expect(await open(url, {})).toBe('open');
+  });
+});
+
 describe('the sandbox', () => {
   const html = { accept: 'text/html' };
 

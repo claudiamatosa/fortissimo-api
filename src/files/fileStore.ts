@@ -23,6 +23,26 @@ export interface FileStore {
   /** Undefined for anything not issued by add or addBytes. */
   get(id: string): StoredFile | undefined;
   remove(ids: string[]): Promise<void>;
+  /** A job has taken these uploads, so they no longer expire and no longer count as waiting. */
+  take(ids: string[]): void;
+  /** True when as many uploads wait for a job as the store allows. */
+  full(): boolean;
+  /** Clears the timers. The files stay on disk until the next start. */
+  close(): Promise<void>;
+}
+
+export interface StoreOptions {
+  /** Minutes after which an upload that no job has taken is deleted. Without it, uploads do not expire. */
+  keepMinutes?: number;
+  /** The most uploads that may wait for a job at once. Without it, there is no limit. */
+  waiting?: number;
+}
+
+export class TooManyWaiting extends Error {
+  constructor(limit: number) {
+    super(`${limit} uploads are already waiting for a job.`);
+    this.name = 'TooManyWaiting';
+  }
 }
 
 export class TooLarge extends Error {
@@ -33,12 +53,22 @@ export class TooLarge extends Error {
 }
 
 /** Empties the folder first: files from before a restart belong to no job. */
-export async function openFileStore(dir: string): Promise<FileStore> {
+export async function openFileStore(dir: string, options: StoreOptions = {}): Promise<FileStore> {
   const folder = join(dir, 'files');
   await rm(folder, { recursive: true, force: true });
   await mkdir(folder, { recursive: true });
 
   const issued = new Map<string, StoredFile>();
+  // Uploads that no job has taken, each with the timer that deletes it. A place is held while the upload is written.
+  const waiting = new Map<string, NodeJS.Timeout | undefined>();
+  let places = 0;
+
+  const release = (id: string) => {
+    clearTimeout(waiting.get(id));
+    waiting.delete(id);
+  };
+
+  const full = () => options.waiting !== undefined && places >= options.waiting;
 
   const issue = (name: string, bytes: number, id: string, result?: true): StoredFile => {
     const file: StoredFile = { id, name, bytes, path: join(folder, id), ...(result && { result }) };
@@ -46,8 +76,25 @@ export async function openFileStore(dir: string): Promise<FileStore> {
     return file;
   };
 
+  const remove = async (ids: string[]) => {
+    for (const id of ids) {
+      const file = issued.get(id);
+      if (!file) continue;
+      issued.delete(id);
+      if (waiting.has(id)) {
+        release(id);
+        places--;
+      }
+      await rm(file.path, { force: true });
+    }
+  };
+
   return {
+    full,
+
     async add(name, content, limitBytes) {
+      if (full()) throw new TooManyWaiting(options.waiting as number);
+      places++;
       const id = randomUUID();
       const path = join(folder, id);
       let bytes = 0;
@@ -61,10 +108,19 @@ export async function openFileStore(dir: string): Promise<FileStore> {
       try {
         await pipeline(content, counter, createWriteStream(path));
       } catch (error) {
+        places--;
         await rm(path, { force: true });
         throw error;
       }
-      return issue(name, bytes, id);
+      const file = issue(name, bytes, id);
+      let timer: NodeJS.Timeout | undefined;
+      if (options.keepMinutes !== undefined) {
+        // The timer does not keep the process alive.
+        timer = setTimeout(() => void remove([id]), options.keepMinutes * 60_000);
+        timer.unref();
+      }
+      waiting.set(id, timer);
+      return file;
     },
 
     async addBytes(name, content) {
@@ -75,13 +131,19 @@ export async function openFileStore(dir: string): Promise<FileStore> {
 
     get: (id) => issued.get(id),
 
-    async remove(ids) {
+    remove,
+
+    take(ids) {
       for (const id of ids) {
-        const file = issued.get(id);
-        if (!file) continue;
-        issued.delete(id);
-        await rm(file.path, { force: true });
+        if (!waiting.has(id)) continue;
+        release(id);
+        places--;
       }
+    },
+
+    async close() {
+      for (const timer of waiting.values()) clearTimeout(timer);
+      waiting.clear();
     },
   };
 }

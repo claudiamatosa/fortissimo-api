@@ -46,6 +46,9 @@ function fakeFiles() {
       return stored;
     }),
     get: vi.fn(),
+    take: vi.fn(),
+    full: vi.fn(() => false),
+    close: vi.fn(async () => {}),
     remove: vi.fn(async (ids: string[]) => {
       removed.push(...ids);
     }),
@@ -61,6 +64,7 @@ describe('queue', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   function setup(options: { maxQueue?: number; keepMinutes?: number } = {}) {
@@ -305,6 +309,43 @@ describe('queue', () => {
   });
 
   describe('updates', () => {
+    /** Collects the place in line of a waiting job each time it is yielded. */
+    function followPlace(queue: ReturnType<typeof setup>['queue'], id: string) {
+      const places: (number | undefined)[] = [];
+      void (async () => {
+        for await (const update of queue.updates(id)) {
+          places.push(update.state === 'QUEUED' ? queue.position(id) : undefined);
+        }
+      })();
+      return places;
+    }
+
+    it('yields a waiting job again when the job before it starts', async () => {
+      const { queue, calls } = setup();
+      queue.add(recordingInput('a'));
+      queue.add(recordingInput('b'));
+      const c = queue.add(recordingInput('c'));
+      const places = followPlace(queue, c.id);
+      await flush();
+      calls[0]?.resolve(sheet);
+      await flush();
+      expect(places).toEqual([2, 1]);
+    });
+
+    it('yields a waiting job again when the job before it is cancelled, but not the jobs before that', async () => {
+      const { queue } = setup();
+      queue.add(recordingInput('a'));
+      const b = queue.add(recordingInput('b'));
+      const c = queue.add(recordingInput('c'));
+      const before = followPlace(queue, b.id);
+      const after = followPlace(queue, c.id);
+      await flush();
+      queue.cancel(b.id);
+      await flush();
+      expect(before).toEqual([1, undefined]);
+      expect(after).toEqual([2, 1]);
+    });
+
     it('yields each change and returns after the job ends', async () => {
       const { queue, calls } = setup();
       const job = queue.add(recordingInput('a'));

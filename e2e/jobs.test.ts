@@ -117,6 +117,95 @@ describe('jobUpdated', () => {
   });
 });
 
+describe('the place in line', () => {
+  const follow = (url: string, id: string) => {
+    const client = createClient({
+      url: `${url.replace('http', 'ws')}/graphql`,
+      webSocketImpl: WebSocket,
+      retryAttempts: 0,
+    });
+    const seen: { state: string; position: number | null }[] = [];
+    const done = new Promise<void>((resolve, reject) => {
+      client.subscribe(
+        { query: 'subscription($id: ID!) { jobUpdated(id: $id) { state position } }', variables: { id } },
+        {
+          next: ({ data }) => void seen.push(data?.jobUpdated as (typeof seen)[number]),
+          error: reject,
+          complete: resolve,
+        },
+      );
+    });
+    return { seen, done, stop: () => client.dispose() };
+  };
+  const until = async (done: () => boolean) => {
+    for (let tries = 0; !done(); tries++) {
+      if (tries > 400) throw new Error('The update never came.');
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  };
+
+  it('is sent when the job before starts', async () => {
+    const { url } = await startServer();
+    const slow = await transcribe(url, 'slow.mp3');
+    await waitForState(url, slow, ['RUNNING']);
+    const second = await transcribe(url, 'slow.mp3');
+    const third = await transcribe(url, 'song.mp3');
+    const { seen, stop } = follow(url, third);
+    await until(() => seen.length === 1);
+
+    await graphql(url, CANCEL, { id: slow });
+    await until(() => seen.some((job) => job.position === 1));
+
+    expect(seen[0]).toEqual({ state: 'QUEUED', position: 2 });
+    expect(seen[1]).toEqual({ state: 'QUEUED', position: 1 });
+    await graphql(url, CANCEL, { id: second });
+    await stop();
+  });
+
+  it('is sent when the job before is cancelled', async () => {
+    const { url } = await startServer();
+    const slow = await transcribe(url, 'slow.mp3');
+    await waitForState(url, slow, ['RUNNING']);
+    const second = await transcribe(url, 'song.mp3');
+    const third = await transcribe(url, 'song.mp3');
+    const { seen, stop } = follow(url, third);
+    await until(() => seen.length === 1);
+
+    await graphql(url, CANCEL, { id: second });
+    await until(() => seen.some((job) => job.position === 1));
+
+    expect(seen.map((job) => job.position)).toEqual([2, 1]);
+    await graphql(url, CANCEL, { id: slow });
+    await stop();
+  });
+});
+
+describe('musicXml', () => {
+  it('can be asked for many times in one request, with the levels still different', async () => {
+    const { url } = await startServer();
+    const id = await transcribe(url, 'song.mp3');
+    await waitForState(url, id, ['DONE']);
+    const aliases = Array.from({ length: 500 }, (_, i) => `a${i}: musicXml(level: BEGINNER)`).join(' ');
+
+    const result = await graphql(
+      url,
+      `query($id: ID!) { job(id: $id) { result { ... on RecordingScore { ${aliases} b: musicXml(level: BEGINNER) e: musicXml(level: EXPERT) } } } }`,
+      { id },
+    );
+
+    const score = result.data.job.result;
+    expect(
+      new Set(
+        Object.entries(score)
+          .filter(([key]) => key.startsWith('a'))
+          .map(([, xml]) => xml),
+      ).size,
+    ).toBe(1);
+    expect(score.a0).toBe(score.b);
+    expect(score.e).toMatch(ROOT);
+  });
+});
+
 describe('failures', () => {
   it.each(SERVER_REASONS)('a job that fails with %s is FAILED with that reason', async (reason) => {
     const { url } = await startServer();

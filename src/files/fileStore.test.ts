@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type FileStore, openFileStore, TooLarge } from './fileStore.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type FileStore, openFileStore, TooLarge, TooManyWaiting } from './fileStore.ts';
 
 const root = join(import.meta.dirname, '../../.tmp');
 let dir: string;
@@ -125,5 +125,103 @@ describe('openFileStore', () => {
     await openFileStore(fresh);
 
     expect(await readdir(join(fresh, 'files'))).toEqual([]);
+  });
+});
+
+describe('uploads that wait for a job', () => {
+  const upload = (name = 'song.mp3') => store.add(name, Readable.from([Buffer.from('abc')]), 100);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  afterEach(async () => {
+    await store.close();
+    vi.useRealTimers();
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  it('deletes an upload that no job takes within the time', async () => {
+    store = await openFileStore(dir, { keepMinutes: 5 });
+    const file = await upload();
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+    expect(store.get(file.id)).toBeUndefined();
+    for (let tries = 0; (await filesOnDisk()).length > 0 && tries < 100; tries++) await settle();
+    expect(await filesOnDisk()).toEqual([]);
+  });
+
+  it('keeps an upload that a job took, and does not count it as waiting any more', async () => {
+    store = await openFileStore(dir, { keepMinutes: 5, waiting: 1 });
+    const file = await upload();
+
+    store.take([file.id]);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+    expect(store.get(file.id)).toBeDefined();
+    expect(store.full()).toBe(false);
+  });
+
+  it('keeps no timer running after close, and does not delete after it', async () => {
+    store = await openFileStore(dir, { keepMinutes: 5 });
+    const file = await upload();
+
+    await store.close();
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(store.get(file.id)).toBeDefined();
+  });
+
+  it('does not keep the process alive with a timer', async () => {
+    const unref = vi.fn();
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((...args: Parameters<typeof setTimeout>) => {
+      const timer = real(...args);
+      timer.unref = () => {
+        unref();
+        return timer;
+      };
+      return timer;
+    }) as typeof setTimeout);
+    store = await openFileStore(dir, { keepMinutes: 5 });
+
+    await upload();
+
+    expect(unref).toHaveBeenCalled();
+  });
+
+  it('refuses an upload when the most that may wait are waiting, until one is taken or has expired', async () => {
+    store = await openFileStore(dir, { keepMinutes: 5, waiting: 2 });
+    const first = await upload();
+    await upload();
+
+    expect(store.full()).toBe(true);
+    await expect(upload()).rejects.toBeInstanceOf(TooManyWaiting);
+
+    store.take([first.id]);
+    expect(store.full()).toBe(false);
+    await upload();
+    expect(store.full()).toBe(true);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(store.full()).toBe(false);
+  });
+
+  it('does not count a file made by the server', async () => {
+    store = await openFileStore(dir, { waiting: 1 });
+
+    await store.addBytes('backing.wav', new Uint8Array([1]));
+
+    expect(store.full()).toBe(false);
+  });
+
+  it('frees the place of an upload that failed', async () => {
+    store = await openFileStore(dir, { waiting: 1 });
+
+    await expect(store.add('big.mp3', Readable.from([Buffer.from('x'.repeat(50))]), 10)).rejects.toBeInstanceOf(
+      TooLarge,
+    );
+
+    expect(store.full()).toBe(false);
   });
 });

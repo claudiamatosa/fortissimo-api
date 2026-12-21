@@ -11,6 +11,7 @@ describe('readConfig', () => {
       keepMinutes: 60,
       maxQueue: 10,
       maxWaitingBytes: 2 * 1024 ** 3,
+      maxJobMinutes: 120,
       apiKey: undefined,
       allowedOrigins: [],
       sandbox: true,
@@ -27,6 +28,7 @@ describe('readConfig', () => {
         KEEP_MINUTES: '5',
         MAX_QUEUE: '2',
         MAX_WAITING_BYTES: '300000000',
+        MAX_JOB_MINUTES: '240',
         API_KEY: 'k',
         NODE_ENV: 'production',
         ALLOWED_ORIGINS: 'https://a.example, https://b.example',
@@ -39,6 +41,7 @@ describe('readConfig', () => {
       keepMinutes: 5,
       maxQueue: 2,
       maxWaitingBytes: 300_000_000,
+      maxJobMinutes: 240,
       apiKey: 'k',
       allowedOrigins: ['https://a.example', 'https://b.example'],
       sandbox: false,
@@ -51,6 +54,7 @@ describe('readConfig', () => {
     ['KEEP_MINUTES', 'keepMinutes', 60],
     ['MAX_QUEUE', 'maxQueue', 10],
     ['MAX_WAITING_BYTES', 'maxWaitingBytes', 2 * 1024 ** 3],
+    ['MAX_JOB_MINUTES', 'maxJobMinutes', 120],
     ['ENGINE', 'engine', 'real'],
   ])('an empty %s gives the default', (name, field, expected) => {
     expect(readConfig({ [name]: '' })).toMatchObject({ [field]: expected });
@@ -70,6 +74,8 @@ describe('readConfig', () => {
     ['MAX_WAITING_BYTES', '1.5'],
     ['MAX_WAITING_BYTES', '2GB'],
     ['MAX_WAITING_BYTES', String(200 * 1024 ** 2 - 1)],
+    ['MAX_JOB_MINUTES', '0'],
+    ['MAX_JOB_MINUTES', '1.5'],
     ['ENGINE', 'other'],
   ])('refuses %s=%s', (name, value) => {
     expect(() => readConfig({ [name]: value })).toThrow(name);

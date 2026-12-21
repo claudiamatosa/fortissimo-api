@@ -48,7 +48,7 @@ To try the setup without downloading anything, put `ENGINE=stand-in` in a `.env`
 
 ## Settings
 
-The server reads these variables of the environment. With Docker, set the six that `compose.yaml` passes to the container in the environment of the host, or in a `.env` file beside `compose.yaml`. The other four are fixed by the image and by `compose.yaml`, and are for running without Docker (see [Without Docker](#without-docker)).
+The server reads these variables of the environment. With Docker, set the seven that `compose.yaml` passes to the container in the environment of the host, or in a `.env` file beside `compose.yaml`. The other four are fixed by the image and by `compose.yaml`, and are for running without Docker (see [Without Docker](#without-docker)).
 
 | Variable            | Default                             | Use                                                                                                                                                                                    | Passed by compose.yaml |
 | ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
@@ -57,6 +57,7 @@ The server reads these variables of the environment. With Docker, set the six th
 | `KEEP_MINUTES`      | `60`                                | How many minutes an upload that no job has taken, and a finished job with the results of the job, are kept. At least 1.                                                                | Yes                    |
 | `MAX_QUEUE`         | `10`                                | How many jobs may wait while another runs. At least 1. See [One job at a time](#one-job-at-a-time).                                                                                    | Yes                    |
 | `MAX_WAITING_BYTES` | `2147483648` (2 GiB)                | The most bytes that all the uploads waiting for a job may hold together, as a whole number. At least 209715200 (200 MB), so that one file of the largest size fits. See [Disk](#disk). | Yes                    |
+| `MAX_JOB_MINUTES`   | `120`                               | How many minutes a job may run. A job that runs longer ends as `FAILED` with `FAILED`, and the next job starts. At least 1. See [One job at a time](#one-job-at-a-time).               | Yes                    |
 | `ENGINE`            | `real`                              | `real` runs the models. `stand-in` replaces them with fixed results.                                                                                                                   | Yes                    |
 | `PORT`              | `4000`                              | The port the server listens on. In the container it is 4000, which `compose.yaml` publishes and the health check uses. Without Docker, `0` gives a free port that the system assigns.  | No                     |
 | `DATA_DIR`          | `./data` (`/data` in the image)     | The folder for uploads and results. The server empties it when it starts, so nothing is kept after a restart.                                                                          | No                     |
@@ -97,6 +98,8 @@ If the disk of the host has less room than `MAX_WAITING_BYTES` plus the results,
 
 Jobs run one at a time. A job that is sent while another runs waits in line with the state `QUEUED`, and `position` holds the place of the job in line, where 1 starts next. Up to `MAX_QUEUE` jobs may wait. A job that does not fit is refused with the error `QUEUE_FULL`, and the upload stays, so you can start the job again later. [Limits and failures](limits-and-failures.md) lists every limit.
 
+A job may run for `MAX_JOB_MINUTES`, 120 by default. A job that runs longer, such as one on a file that makes a model hang, ends as `FAILED` with `FAILED`, every program it started is ended, the next job starts, and the log has a line about it. The longest job measured, a recording of 9 minutes 50 seconds, took 12.5 minutes, and 200 pages of sheet music take about 40 to 60 minutes at 12 to 18 seconds a page. On a slower computer, or with long sheet music, set a higher value.
+
 ## Keep it safe
 
 `compose.yaml` publishes the port on `127.0.0.1`, so only the computer that runs the container can reach it. Everything below applies when you open it to a network, for example by changing the port line to `"4000:4000"`.
@@ -115,7 +118,7 @@ Jobs run one at a time. A job that is sent while another runs waits in line with
 
   Set the request body limit of the proxy to at least 200 MB, or uploads end with an error of the proxy before they reach the server.
 - The container runs as the user `node` (uid 1000), the file system is read only except the volumes and `/tmp`, all capabilities are dropped and the container can't gain privileges.
-- A file that is uploaded is never trusted. ffmpeg runs without a shell and reads only files of known sound formats. When a job ends, also by a cancel, by a crash of the thread of the job or by a stop of the server, every program that the job started, such as ffmpeg, is ended.
+- A file that is uploaded is never trusted. ffmpeg runs without a shell and reads only files of known sound formats. When a job ends, also by a cancel, by the time limit, by a crash of the thread of the job or by a stop of the server, every program that the job started, such as ffmpeg, is ended.
 
 ## What the server contacts
 

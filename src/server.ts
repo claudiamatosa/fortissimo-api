@@ -64,6 +64,7 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
     files,
     maxQueue: config.maxQueue,
     keepMinutes: config.keepMinutes,
+    maxJobMinutes: config.maxJobMinutes,
   });
 
   const schema = makeExecutableSchema({ typeDefs, resolvers: createResolvers({ config, queue, files, fileBytes }) });

@@ -229,6 +229,24 @@ describe('runInThread', () => {
       }
     });
 
+    it('ends the programs of a job that passes the time limit, and runs the next job', async () => {
+      const before = threads();
+      const { files } = fakeFiles();
+      // 0.005 minutes is 300 milliseconds.
+      const queue = createQueue({ run, files, maxQueue: 3, keepMinutes: 10, maxJobMinutes: 0.005 });
+      try {
+        const stuck = queue.add(recording('child-busy.mp3'));
+        const next = queue.add(recording('song.mp3'));
+        await until(() => queue.get(next.id)?.state === 'DONE');
+        expect(queue.get(stuck.id)).toMatchObject({ state: 'FAILED', failure: 'failed' });
+        expect(runningPrograms()).toEqual([]);
+        expect(threads()).toBe(before);
+      } finally {
+        await queue.close();
+        for (const pid of runningPrograms()) process.kill(pid, 'SIGKILL');
+      }
+    });
+
     it('leaves no thread behind when it is closed while a job runs', async () => {
       const before = threads();
       const { files } = fakeFiles();

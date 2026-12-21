@@ -19,6 +19,8 @@ services:
       MAX_QUEUE: ${MAX_QUEUE:-}
       # Bytes that all the uploads waiting for a job may hold together, at least 209715200 (200 MB). Unset means 2 GiB.
       MAX_WAITING_BYTES: ${MAX_WAITING_BYTES:-}
+      # Minutes that a job may run before it ends as FAILED, at least 1. Unset means 120.
+      MAX_JOB_MINUTES: ${MAX_JOB_MINUTES:-}
       # "stand-in" replaces the models with fixed results, to try the setup. Unset means "real".
       ENGINE: ${ENGINE:-}
     volumes:

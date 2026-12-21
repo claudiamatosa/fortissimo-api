@@ -19,6 +19,7 @@ Read the live values of your server with the query `{ limits { seconds fileBytes
 | Uploads that wait for a job                  | 200                                   | The upload is refused with `429`.                                                                                                                 |
 | Bytes of the uploads that wait for a job     | `MAX_WAITING_BYTES`, 2 GiB by default | The upload is refused with `507`, and the part that arrived is deleted.                                                                           |
 | Jobs that wait in line                       | `MAX_QUEUE`, 10 by default            | The error `QUEUE_FULL`.                                                                                                                           |
+| Time that one job may run                    | `MAX_JOB_MINUTES`, 120 by default     | The job ends as `FAILED` with `FAILED`, and the next job starts.                                                                                  |
 | Time that things are kept                    | `KEEP_MINUTES`, 60 by default         | An upload that no job has taken is deleted. A finished job, the result and the backing track are deleted. Asking for the job then returns `null`. |
 | Size of a GraphQL request                    | 100 kB                                | The request is refused with `413`.                                                                                                                |
 
@@ -130,6 +131,6 @@ Try: send fewer pages at a time, or save the pages at a lower resolution, and se
 
 ### `FAILED`
 
-Something else went wrong. This is the reason for a fault of the server and not of the file: the server ran out of memory while it read the pages, a file of an upload could not be opened because of the permissions or the disk (the log has a warning with the error code), a thread of the job ended before it sent a result, a program such as ffmpeg is missing, or the telemetry of onnxruntime-node is not off.
+Something else went wrong. This is the reason for a fault of the server and not of the file: the server ran out of memory while it read the pages, a file of an upload could not be opened because of the permissions or the disk (the log has a warning with the error code), a thread of the job ended before it sent a result, the job ran longer than `MAX_JOB_MINUTES`, a program such as ffmpeg is missing, or the telemetry of onnxruntime-node is not off.
 
-Try: read the log with `docker compose logs api`, check that the container has the 4 GiB of memory that the longest recordings take (see [Host it yourself](hosting.md)), and send the file again. If it fails again with the same file, shorten the recording or send fewer pages.
+Try: read the log with `docker compose logs api`, check that the container has the 4 GiB of memory that the longest recordings take (see [Host it yourself](hosting.md)), and send the file again. If the line of the job in the log names `MAX_JOB_MINUTES`, raise `MAX_JOB_MINUTES` or send less music at a time. If it fails again with the same file, shorten the recording or send fewer pages.

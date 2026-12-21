@@ -11,6 +11,8 @@ export interface Config {
   maxQueue: number;
   /** Bytes of all uploads that wait for a job, together (MAX_WAITING_BYTES). */
   maxWaitingBytes: number;
+  /** Minutes a job may run before it ends as FAILED with `failed` (MAX_JOB_MINUTES). */
+  maxJobMinutes: number;
   /** Key that requests must carry; none means open (API_KEY). */
   apiKey?: string;
   /** Origins that may call the API from a browser (ALLOWED_ORIGINS, comma separated). */
@@ -50,6 +52,7 @@ export function readConfig(env: Env): Config {
     keepMinutes: whole(env, 'KEEP_MINUTES', 60, 1),
     maxQueue: whole(env, 'MAX_QUEUE', 10, 1),
     maxWaitingBytes: whole(env, 'MAX_WAITING_BYTES', 2 * 1024 ** 3, 200 * 1024 ** 2),
+    maxJobMinutes: whole(env, 'MAX_JOB_MINUTES', 120, 1),
     apiKey: env.API_KEY === '' ? undefined : env.API_KEY,
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
       .split(',')

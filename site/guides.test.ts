@@ -34,6 +34,7 @@ describe('hosting.md', () => {
       'DATA_DIR',
       'ENGINE',
       'KEEP_MINUTES',
+      'MAX_JOB_MINUTES',
       'MAX_QUEUE',
       'MAX_WAITING_BYTES',
       'MODELS_DIR',
@@ -53,11 +54,12 @@ describe('hosting.md', () => {
       'API_KEY',
       'ENGINE',
       'KEEP_MINUTES',
+      'MAX_JOB_MINUTES',
       'MAX_QUEUE',
       'MAX_WAITING_BYTES',
     ]);
     expect(described.sort()).toEqual(passed);
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
   });
 
   it('does not tell the reader to set a variable that compose.yaml does not pass in a .env file', () => {
@@ -183,7 +185,7 @@ describe('limits-and-failures.md', () => {
   });
 
   it('names the limits with the values of the code', () => {
-    for (const text of ['10 minutes', '200 MB', '200 files', '`MAX_QUEUE`', '`KEEP_MINUTES`']) {
+    for (const text of ['10 minutes', '200 MB', '200 files', '`MAX_QUEUE`', '`KEEP_MINUTES`', '`MAX_JOB_MINUTES`']) {
       expect(limits, text).toContain(text);
     }
   });

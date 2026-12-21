@@ -2,6 +2,7 @@ import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineUpdate } from '../engines/types.ts';
 import type { FileStore, StoredFile } from '../files/fileStore.ts';
+import { captureLog } from '../test/log.ts';
 import { createQueue, QueueFull, type Run } from './queue.ts';
 import type { Job, JobInput, JobResult, RecordingResult, SheetResult } from './types.ts';
 
@@ -69,7 +70,7 @@ describe('queue', () => {
     vi.restoreAllMocks();
   });
 
-  function setup(options: { maxQueue?: number; keepMinutes?: number } = {}) {
+  function setup(options: { maxQueue?: number; keepMinutes?: number; maxJobMinutes?: number } = {}) {
     const { run, calls } = fakeRun();
     const store = fakeFiles();
     const queue = createQueue({ run, files: store.files, maxQueue: 5, keepMinutes: 10, ...options });
@@ -299,6 +300,66 @@ describe('queue', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(queue.get(a.id)).toBeUndefined();
     expect(queue.get(b.id)).toBeUndefined();
+  });
+
+  describe('the time limit of a job', () => {
+    it('fails a job that runs longer than the limit, aborts the run and starts the next job once the run has settled', async () => {
+      const lines = captureLog();
+      const { run, settles } = stubbornRun();
+      const signals: AbortSignal[] = [];
+      const watched: Run = (input, onUpdate, signal) => {
+        signals.push(signal);
+        return run(input, onUpdate, signal);
+      };
+      const { files, removed } = fakeFiles();
+      const queue = createQueue({ run: watched, files, maxQueue: 3, keepMinutes: 10, maxJobMinutes: 2 });
+      const a = queue.add(recordingInput('a'));
+      const b = queue.add(recordingInput('b'));
+
+      await vi.advanceTimersByTimeAsync(2 * 60_000 - 1);
+      expect(queue.get(a.id)?.state).toBe('RUNNING');
+      expect(signals[0]?.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(queue.get(a.id)).toMatchObject({ state: 'FAILED', failure: 'failed' });
+      expect(signals[0]?.aborted).toBe(true);
+      expect(removed).toEqual(['id-a']);
+      expect(lines.filter((line) => line.includes(a.id) && line.includes('2 minutes'))).toHaveLength(1);
+      // The run has not settled yet, so the next job waits.
+      expect(queue.get(b.id)?.state).toBe('QUEUED');
+
+      settles[0]?.();
+      await flush();
+      expect(queue.get(b.id)?.state).toBe('RUNNING');
+      expect(queue.get(a.id)).toMatchObject({ state: 'FAILED', failure: 'failed' });
+    });
+
+    it('gives each job the whole limit, and clears the timer of a job that ends in time', async () => {
+      const { queue, calls } = setup({ maxJobMinutes: 2 });
+      const a = queue.add(recordingInput('a'));
+      const b = queue.add(recordingInput('b'));
+      await vi.advanceTimersByTimeAsync(60_000);
+      calls[0]?.resolve(sheet);
+      await flush();
+      expect(queue.get(a.id)?.state).toBe('DONE');
+
+      await vi.advanceTimersByTimeAsync(2 * 60_000 - 1);
+      expect(queue.get(b.id)?.state).toBe('RUNNING');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(queue.get(b.id)).toMatchObject({ state: 'FAILED', failure: 'failed' });
+      expect(queue.get(a.id)?.state).toBe('DONE');
+    });
+
+    it('leaves a job that was cancelled as CANCELLED when the limit passes', async () => {
+      const { run, settles } = stubbornRun();
+      const queue = createQueue({ run, files: fakeFiles().files, maxQueue: 3, keepMinutes: 10, maxJobMinutes: 1 });
+      const a = queue.add(recordingInput('a'));
+      queue.cancel(a.id);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(queue.get(a.id)?.state).toBe('CANCELLED');
+      settles[0]?.();
+      await flush();
+    });
   });
 
   it('takes the time of the end from now()', async () => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import type { EngineUpdate } from '../engines/types.ts';
 import type { FileStore } from '../files/fileStore.ts';
+import { log } from '../log.ts';
 import type { Job, JobInput, JobResult, JobState } from './types.ts';
 
 /** Runs one job and resolves with the result; ends whatever ran it when the signal aborts. */
@@ -37,10 +38,12 @@ interface Options {
   /** How many jobs may wait, not counting the one that runs. */
   maxQueue: number;
   keepMinutes: number;
+  /** The minutes a job may run before it ends as FAILED with `failed`. Without it, there is no limit. */
+  maxJobMinutes?: number;
   now?: () => number;
 }
 
-export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now }: Options): Queue {
+export function createQueue({ run, files, maxQueue, keepMinutes, maxJobMinutes, now = Date.now }: Options): Queue {
   // A job is replaced, never changed, so that what an iterator yielded stays as it was.
   const jobs = new Map<string, Job>();
   const waiting: string[] = [];
@@ -90,6 +93,17 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
       if (jobs.get(id)?.state !== 'RUNNING') return;
       change(id, { step: u.step, fraction: u.fraction, ...(u.pages === undefined ? {} : { pages: u.pages }) });
     };
+    // A run that never settles, such as a model that hangs, would hold the line for ever.
+    const limit =
+      maxJobMinutes === undefined
+        ? undefined
+        : setTimeout(() => {
+            timers.delete(limit as NodeJS.Timeout);
+            if (jobs.get(id)?.state !== 'RUNNING') return;
+            log(`Job ${id} ran longer than the limit of ${maxJobMinutes} minutes (MAX_JOB_MINUTES), and is stopped.`);
+            stopRunning('FAILED', { failure: 'failed' });
+          }, maxJobMinutes * 60_000);
+    if (limit) timers.add(limit);
     const settled = startRun(job.input, onUpdate, controller.signal)
       .then(async (result) => {
         if (jobs.get(id)?.state !== 'RUNNING') return;
@@ -104,6 +118,10 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
         end(id, 'FAILED', { failure: error instanceof EngineError ? error.reason : 'failed' });
       })
       .finally(() => {
+        if (limit) {
+          clearTimeout(limit);
+          timers.delete(limit);
+        }
         if (running?.id === id) running = undefined;
         next();
       });
@@ -123,14 +141,16 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
     renumber(0);
   };
 
-  const cancelRunning = () => {
+  /** Ends the job that runs with this state, and aborts the run. */
+  const stopRunning = (state: 'FAILED' | 'CANCELLED', patch: Partial<Job> = {}) => {
     if (!running || jobs.get(running.id)?.state !== 'RUNNING') return;
     const { id, controller } = running;
     // The job is over at once, but `running` stays set until the aborted run has settled,
     // so that the next job starts only after the thread of this one has ended.
-    end(id, 'CANCELLED');
-    controller.abort(new Error('The job was cancelled.'));
+    end(id, state, patch);
+    controller.abort(new Error(state === 'CANCELLED' ? 'The job was cancelled.' : 'The job ran too long.'));
   };
+  const cancelRunning = () => stopRunning('CANCELLED');
 
   return {
     add(input) {

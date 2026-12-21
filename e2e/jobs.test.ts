@@ -229,6 +229,21 @@ describe('failures', () => {
   });
 });
 
+describe('the time limit of a job', () => {
+  it('fails a job that runs longer than MAX_JOB_MINUTES as FAILED with FAILED, and the next job runs', async () => {
+    // Overrides do not go through readConfig, so a test can use a limit of 1.2 seconds.
+    const { url } = await startServer({ maxJobMinutes: 0.02 });
+    const slow = await uploaded(url, 'slow.pdf');
+    const started = await graphql(url, READ_SHEET, { files: [slow] });
+    const next = await transcribe(url, 'song.mp3');
+
+    const job = await waitForState(url, started.data.readSheetMusic.id, ['FAILED']);
+
+    expect(job.failure).toBe('FAILED');
+    expect((await waitForState(url, next, ['DONE'])).state).toBe('DONE');
+  });
+});
+
 describe('cancelJob', () => {
   it('stops a job that runs, and the next job runs', async () => {
     const { url } = await startServer();

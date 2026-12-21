@@ -15,8 +15,9 @@ const modelsDir = resolve(readConfig(process.env).modelsDir);
 const MB = 1024 * 1024;
 
 /**
- * What each saved reading of core (`src/sheet/readings` of fortissimo-core) must give, as its `readings.test.ts` checks
- * it, and the files the reading came from, in `<REAL_FILES>/sheet-music`: a PDF, or a folder of pictures of the pages.
+ * What each saved reading of core (`src/sheet/readings` of fortissimo-core) must give, as `readings.test.ts` of core
+ * checks, and the files the reading came from, in `<REAL_FILES>/sheet-music`: a PDF named after the reading, or a folder
+ * with that name that holds pictures of the pages.
  * The pictures are read with Tesseract.js, which has no "ä": "Händel" is read as "Hindel" and left out.
  */
 const PIECES = [
@@ -76,10 +77,12 @@ function memory(): number {
 
 const stored = (path: string): StoredFile => ({ id: path, name: path, bytes: statSync(path).size, path });
 
-/** The files of a piece: the PDF with its name, or the pictures in the folder of its name, in page order. */
+/** The files of a piece: the PDF named after it, or the pictures in the folder named after it, in page order. None if absent. */
 function filesOf(name: string): StoredFile[] {
-  const root = join(folder as string, 'sheet-music');
+  if (!folder) return [];
+  const root = join(folder, 'sheet-music');
   if (existsSync(join(root, `${name}.pdf`))) return [stored(join(root, `${name}.pdf`))];
+  if (!existsSync(join(root, name))) return [];
   const pages = readdirSync(join(root, name)).filter((file) => /^page-\d+\.png$/.test(file));
   return pages
     .sort((a, b) => Number.parseInt(a.slice(5), 10) - Number.parseInt(b.slice(5), 10))
@@ -138,7 +141,7 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
   );
 
   it.each(withFiles)(
-    'reads %s as the saved reading says, with the steps in order, and leaves nothing running',
+    'reads %s as the saved reading gives, with the steps in order, and leaves nothing running',
     async (name, title, composer, movements) => {
       const before = threads();
       const { result, reached } = await runJob(name, filesOf(name));
@@ -150,21 +153,26 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
     },
   );
 
-  it('reads the two pages of the app as 48 measures and 169 notes, as a PDF and as two pictures', async () => {
-    const before = threads();
-    for (const files of [filesOf('two-pages'), filesOf('two-pages-pictures')]) {
-      const { result, reached } = await runJob(
-        `two pages (${files.length} file${files.length === 1 ? '' : 's'})`,
-        files,
-      );
-      expect([...reached.keys()]).toEqual([...SHEET_STEPS]);
-      expect(result.musicXml.match(/<measure[ >]/g)).toHaveLength(48);
-      expect(result.musicXml.match(/<note[ >]/g)).toHaveLength(169);
-      expectNothingRunning(before);
-    }
-  });
+  const hasTwoPages = filesOf('two-pages').length > 0;
 
-  it('keeps the memory of three jobs one after the other from growing', async () => {
+  it.skipIf(!hasTwoPages && !filesOf('two-pages-pictures').length)(
+    'reads the two pages of the app as 48 measures and 169 notes, as a PDF and as two pictures, where the files are',
+    async () => {
+      const before = threads();
+      for (const files of [filesOf('two-pages'), filesOf('two-pages-pictures')].filter((found) => found.length)) {
+        const { result, reached } = await runJob(
+          `two pages (${files.length} file${files.length === 1 ? '' : 's'})`,
+          files,
+        );
+        expect([...reached.keys()]).toEqual([...SHEET_STEPS]);
+        expect(result.musicXml.match(/<measure[ >]/g)).toHaveLength(48);
+        expect(result.musicXml.match(/<note[ >]/g)).toHaveLength(169);
+        expectNothingRunning(before);
+      }
+    },
+  );
+
+  it.skipIf(!hasTwoPages)('keeps the memory of three jobs one after the other from growing', async () => {
     const rssAfter: number[] = [];
     for (let job = 1; job <= 3; job++)
       rssAfter.push((await runJob(`two pages, job ${job}`, filesOf('two-pages'))).after);
@@ -176,8 +184,20 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
     const odd = join(folder ?? '.', 'odd');
     const realPdf = () => readFileSync(filesOf('two-pages')[0].path);
 
+    it.skipIf(!hasTwoPages)(
+      'fails as unreadable for the first 1,000 bytes of a PDF, and leaves nothing running',
+      async () => {
+        await mkdir(odd, { recursive: true });
+        const path = join(odd, 'truncated.pdf');
+        await writeFile(path, realPdf().subarray(0, 1000));
+        const before = threads();
+        const error = await runJob('truncated.pdf', [stored(path)]).catch((e: unknown) => e);
+        expect(error).toMatchObject({ reason: 'unreadable' });
+        expectNothingRunning(before);
+      },
+    );
+
     it.each([
-      ['a truncated PDF (its first 1,000 bytes)', 'truncated.pdf', () => realPdf().subarray(0, 1000)],
       ['text renamed .pdf', 'text.pdf', () => Buffer.from('These are only some words, not a score.\n')],
       ['a file of zero bytes', 'empty.pdf', () => Buffer.alloc(0)],
     ])('fails as unreadable for %s, and leaves nothing running', async (_name, file, content) => {

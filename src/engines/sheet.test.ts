@@ -19,6 +19,7 @@ import type { EngineUpdate } from './types.ts';
 const never = new AbortController().signal;
 const MUSIC_XML = readFileSync(new URL('./fixtures/movements.musicxml', import.meta.url), 'utf8');
 const { window } = new JSDOM('');
+afterAll(() => window.close());
 const parser = {
   parse: (text: string) => new window.DOMParser().parseFromString(text, 'application/xml'),
   serialize: (document: Document) => new window.XMLSerializer().serializeToString(document),
@@ -151,7 +152,7 @@ describe('sheetEngine', () => {
     await sheetEngine('/models', parts)([first, stored(second)], () => {}, never);
     expect(blobs).toHaveLength(1);
     expect(await Promise.all(blobs[0].map((blob) => blob.text()))).toEqual(['%PDF-1.7 a score', 'picture']);
-    // homr-web posts them to its thread, which Node refuses for a blob that is backed by a file.
+    // homr-web posts them to a separate thread, and a blob that is backed by a file can't be posted to another thread.
     expect(() => blobs[0].map((blob) => structuredClone(blob))).not.toThrow();
   });
 
@@ -180,6 +181,46 @@ describe('sheetEngine', () => {
     await sheetEngine('/models', parts)([first], () => {}, never);
     expect(events.indexOf('close reader')).toBeLessThan(events.indexOf('read words'));
     expect(events.indexOf('read words')).toBeLessThan(events.indexOf('close words'));
+  });
+
+  describe('a title that is not plain text', () => {
+    /** The music without a title in it, and a page with `title` printed on it as the biggest words, above the composer. */
+    const printed = (title: string) => {
+      const word = (text: string, top: number, left: number, height: number) => ({
+        text,
+        top,
+        left,
+        width: 0.3,
+        height,
+      });
+      const layout = [
+        {
+          file: 1,
+          page: 1,
+          lines: [{ measure: 0, top: 0.2, bottom: 0.25, left: 0.1, right: 0.9 }],
+          text: [word(title, 0.05, 0.35, 0.03), word('Henry Eccles', 0.12, 0.7, 0.012)],
+        },
+      ];
+      const musicXml = MUSIC_XML.replace(/<work>.*<\/work>/, '').replace(/<identification>.*<\/identification>/, '');
+      return fakeParts({ read: async () => result({ musicXml, layout: layout as never }) }).parts;
+    };
+
+    it('is written as text, so that the MusicXML parses again with the same title', async () => {
+      const found = await sheetEngine('/models', printed('<b>&amp; Sonata'))([first], () => {}, never);
+      expect(found.title).toBe('<b>&amp; Sonata');
+      const document = parser.parse(found.musicXml);
+      expect(document.querySelector('parsererror')).toBeNull();
+      expect(document.querySelector('work-title')?.textContent).toBe('<b>&amp; Sonata');
+      expect(document.querySelector('work-title b')).toBeNull();
+    });
+
+    it('does not put a control character into the MusicXML, which would no longer parse', async () => {
+      const found = await sheetEngine('/models', printed('Sonata in G\u0001 minor'))([first], () => {}, never);
+      // core leaves such a title out, so the MusicXML has none.
+      expect(found.title).toBeUndefined();
+      expect(found.musicXml).not.toContain('\u0001');
+      expect(parser.parse(found.musicXml).querySelector('parsererror')).toBeNull();
+    });
   });
 
   describe('hardToRead', () => {
@@ -285,6 +326,20 @@ describe('sheetEngine', () => {
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
     });
 
+    it('fails as unreadable for a file that is removed after the sizes were checked', async () => {
+      const path = join(dir, 'vanishing.pdf');
+      await writeFile(path, '%PDF-1.7');
+      const { parts, blobs } = fakeParts();
+      const inner = parts.modelPath;
+      parts.modelPath = async (...args) => {
+        await rm(path, { force: true });
+        return inner(...args);
+      };
+      const run = sheetEngine('/models', parts)([stored(path)], () => {}, never);
+      expect(await reasonOf(run)).toBe('unreadable');
+      expect(blobs).toEqual([]);
+    });
+
     it('fails as unreadable for a file that is not there, before any model is asked for', async () => {
       const { parts, events } = fakeParts();
       const run = sheetEngine('/models', parts)([stored(join(dir, 'gone.pdf'))], () => {}, never);
@@ -315,7 +370,7 @@ describe('sheetEngine', () => {
       expect(blobs).toEqual([]);
     });
 
-    it('goes by the size on disk, not by the size the store says', async () => {
+    it('goes by the size on disk, not by the size recorded in the store', async () => {
       const path = join(dir, 'huge-1.pdf');
       const handle = await open(path, 'w');
       await handle.truncate(SHEET_LIMITS.fileBytes);
@@ -401,7 +456,7 @@ describe('sheetEngine', () => {
   });
 
   describe('telemetry', () => {
-    it('refuses to start without ORT_DISABLE_TELEMETRY=1, before anything else', async () => {
+    it('does not start without ORT_DISABLE_TELEMETRY=1, and does nothing before that check', async () => {
       vi.stubEnv('ORT_DISABLE_TELEMETRY', '');
       const { parts, events } = fakeParts();
       const error = await sheetEngine('/models', parts)([first], () => {}, never).catch((e: unknown) => e);
@@ -431,10 +486,10 @@ describe('sheetEngine', () => {
           throw new ReadError('no-music', 'No music.');
         },
         closeReader: () => {
-          throw new Error('The thread would not end.');
+          throw new Error('The thread could not be ended.');
         },
         closeStrips: async () => {
-          throw new Error('The other thread would not end.');
+          throw new Error('The other thread could not be ended.');
         },
       });
       expect(await reasonOf(sheetEngine('/models', parts)([first], () => {}, never))).toBe('no-music');
@@ -446,7 +501,7 @@ describe('sheetEngine', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { parts, events } = fakeParts({
         closeReader: () => {
-          throw new Error('The thread would not end.');
+          throw new Error('The thread could not be ended.');
         },
       });
       await expect(sheetEngine('/models', parts)([first], () => {}, never)).resolves.toMatchObject({ kind: 'sheet' });
@@ -517,11 +572,18 @@ describe('sheetEngine', () => {
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
     });
 
-    it('takes the signal away from the reader once the reading is over, so that a later abort does nothing', async () => {
+    it('stops listening to the signal once the reading is over, so that a later abort does not reach the reader', async () => {
       const controller = new AbortController();
-      const { parts } = fakeParts();
+      let given: AbortSignal | undefined;
+      const { parts } = fakeParts({
+        read: async (_blobs, signal) => {
+          given = signal;
+          return result();
+        },
+      });
       await sheetEngine('/models', parts)([first], () => {}, controller.signal);
-      expect(() => controller.abort(reason)).not.toThrow();
+      controller.abort(reason);
+      expect(given?.aborted).toBe(false);
     });
   });
 });

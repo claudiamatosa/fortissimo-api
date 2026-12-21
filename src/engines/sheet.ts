@@ -21,7 +21,7 @@ export interface SheetParts {
 
 const REAL_PARTS: SheetParts = { createReader, modelPath, createStripReader };
 
-/** The XML parser that core needs outside a browser. jsdom reports broken XML, which `unreadable` depends on. */
+/** The XML parser to give core outside a browser. jsdom reports broken XML, which `unreadable` depends on. */
 function xmlParser() {
   const { window } = new JSDOM('');
   return {
@@ -55,14 +55,18 @@ async function checkLimits(files: StoredFile[]): Promise<void> {
 
 /**
  * The files as blobs in memory, read one after another so that a stop part-way holds as little as possible. homr-web
- * sends them to its thread, which a blob backed by a file (`openAsBlob`) can't be: Node refuses to clone it. A blob
- * copies the bytes it is made from, so each buffer is let go as soon as its blob exists.
+ * posts them to a separate thread, and a blob backed by a file (`openAsBlob`) can't be posted to another thread. A blob
+ * copies the bytes it is made from, so each buffer is let go as soon as its blob exists. A file that can't be read
+ * (for example one removed after the sizes were checked) is `unreadable`.
  */
 async function blobsOf(files: StoredFile[], signal: AbortSignal): Promise<Blob[]> {
   const blobs: Blob[] = [];
   for (const { path } of files) {
     signal.throwIfAborted();
-    blobs.push(new Blob([await readFile(path)]));
+    const bytes = await readFile(path).catch(() => {
+      throw new EngineError('unreadable', 'A file could not be opened.');
+    });
+    blobs.push(new Blob([bytes]));
   }
   return blobs;
 }
@@ -90,7 +94,7 @@ async function closeAll(closers: (() => unknown)[]): Promise<void> {
 
 /**
  * Makes MusicXML from PDFs and pictures of sheet music: homr-web reads the music, Tesseract.js the words above it of
- * scans and pictures, and core finds the title, the composer and the movements and writes them in. `parts` replaces the
+ * scans and pictures, and core works out the title, the composer and the movements and writes them in. `parts` replaces the
  * reader, the models and the reading of words.
  */
 export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}): Engines['sheet'] {
@@ -99,7 +103,7 @@ export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}):
   return async (files, onUpdate, signal) => {
     const report = (step: Step, fraction: number, pages?: number) =>
       onUpdate({ step, fraction, ...(pages === undefined ? {} : { pages }) });
-    // onnxruntime-node, which homr-web loads in a thread of its own, reports usage to Microsoft without this.
+    // onnxruntime-node, which homr-web loads in a separate thread, sends usage data to Microsoft without this.
     if (!telemetryIsOff()) throw new EngineError('failed', 'The sheet engine does not run with telemetry on.');
     signal.throwIfAborted();
     await checkLimits(files);

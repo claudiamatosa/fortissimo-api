@@ -24,9 +24,14 @@ npm run test:real  # the real models, when REAL_FILES names a folder with songs 
 
 A recording of two minutes peaks at about 4 GB while it is separated. On macOS, the memory figures of `npm run test:real` need `MallocLargeCache=0`, which the script sets: without it freed blocks stay in a cache of the system, and the process shows 700 MB or more after a job that has ended. A server run directly on macOS holds about 2.2 to 2.4 GB after several jobs, and that memory is reused by the next job, not added to. On Linux, the container (a later task) sets the equivalent for glibc, `MALLOC_MMAP_THRESHOLD_=131072`.
 
-Reading sheet music takes about 1.7 to 1.8 GB at the peak and about 0.8 to 0.9 GB after a job on macOS, and about 12 to 18 seconds a page (19 to 65 seconds for the pieces of two to five pages that were measured). The files of one sheet music job may add up to 200 MB, and each is held in memory while they are read, because homr-web sends them to a thread of its own, and a blob that is backed by a file can't be sent.
+Reading sheet music takes about 1.7 to 1.8 GB at the peak and about 0.8 to 0.9 GB after a job on macOS, and about 12 to 18 seconds a page (19 to 65 seconds for the pieces of two to five pages that were measured). The files of one sheet music job may add up to 200 MB, and each is held in memory while they are read, because homr-web posts them to a separate thread, and a blob that is backed by a file can't be posted to another thread.
 
-`REAL_FILES` for the real tests of sheet music holds `sheet-music` (PDFs, and folders of `page-1.png`, `page-2.png` and so on) and `readings`, the copies of `src/sheet/readings` of fortissimo-core, which `real/sheet.test.ts` lists by name.
+The real tests of sheet music read these in the folder `REAL_FILES`:
+
+- `readings/`: copies of `src/sheet/readings/*.json` of fortissimo-core. A piece is tested only if its reading is here and its source is in `sheet-music/`.
+- `sheet-music/<reading>.pdf`, or the folder `sheet-music/<reading>/` with `page-1.png`, `page-2.png` and so on, for the pictures of a scan: the file or pictures that the reading of that name was made from (for example `eccles-sonata.pdf` and `eccles-sonata-scan/`). They come from the Mutopia Project and IMSLP files that the app repository keeps in `.tmp/sheet-music`.
+- `sheet-music/two-pages.pdf` and `sheet-music/two-pages-pictures/page-1.png` and `page-2.png`: `e2e/fixtures/two-pages.pdf`, `page-1.png` and `page-2.png` of the app repository. The tests that need them are skipped when they are absent.
+- `odd/`: made by the tests, which write there the truncated PDF, the text renamed `.pdf` and the empty file.
 
 ## What the server contacts
 

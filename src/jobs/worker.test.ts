@@ -11,4 +11,13 @@ describe('the file of the thread', () => {
     expect(wrapper).toContain("await import('../engines/recording.ts')");
     expect(made.replace(wrapper, '')).not.toContain('engines/recording');
   });
+
+  it('loads the sheet engine, and with it the reader, only when a sheet job runs', async () => {
+    const source = await readFile(new URL('./worker.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/^import .*engines\/sheet/m);
+    const made = source.slice(source.indexOf('function realEngines'), source.indexOf('/** The backing is moved'));
+    const wrapper = made.slice(made.indexOf('const sheet'));
+    expect(wrapper).toContain("await import('../engines/sheet.ts')");
+    expect(made.replace(wrapper, '')).not.toContain('engines/sheet');
+  });
 });

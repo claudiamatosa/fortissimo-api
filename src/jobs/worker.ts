@@ -11,8 +11,7 @@ const send = (message: FromWorker, transfer: ArrayBuffer[] = []) => port.postMes
 
 /**
  * The real engines, each loaded only when a job of its kind runs, so that a thread of the stand-ins never loads the
- * models, and a sheet job never loads the recording stack. The sheet engine is made by a later part, so it is found by
- * a path that is built here, not seen by the compiler, and a sheet job fails until it exists.
+ * models, and a sheet job never loads the recording stack.
  */
 function realEngines(modelsDir: string): Engines {
   const recording: Engines['recording'] = async (...args) => {
@@ -20,13 +19,7 @@ function realEngines(modelsDir: string): Engines {
     return recordingEngine(modelsDir)(...args);
   };
   const sheet: Engines['sheet'] = async (...args) => {
-    const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
-    let sheetEngine: (dir: string) => Engines['sheet'];
-    try {
-      ({ sheetEngine } = await import(new URL(`../engines/sheet.${extension}`, import.meta.url).href));
-    } catch {
-      throw new EngineError('failed', 'There is no sheet engine yet.');
-    }
+    const { sheetEngine } = await import('../engines/sheet.ts');
     return sheetEngine(modelsDir)(...args);
   };
   return { recording, sheet };

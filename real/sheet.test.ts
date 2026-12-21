@@ -1,0 +1,193 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { SHEET_STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
+import { describe, expect, it } from 'vitest';
+import { readConfig } from '../src/config.ts';
+import type { EngineUpdate } from '../src/engines/types.ts';
+import type { StoredFile } from '../src/files/fileStore.ts';
+import { runInThread } from '../src/jobs/runInThread.ts';
+import type { SheetResult } from '../src/jobs/types.ts';
+
+const folder = process.env.REAL_FILES;
+const modelsDir = resolve(readConfig(process.env).modelsDir);
+const MB = 1024 * 1024;
+
+/**
+ * What each saved reading of core (`src/sheet/readings` of fortissimo-core) must give, as its `readings.test.ts` checks
+ * it, and the files the reading came from, in `<REAL_FILES>/sheet-music`: a PDF, or a folder of pictures of the pages.
+ * The pictures are read with Tesseract.js, which has no "ä": "Händel" is read as "Hindel" and left out.
+ */
+const PIECES = [
+  ['eccles-sonata', 'Sonata', 'Henri Eccles', ['Grave', 'Courante', 'Adagio', 'Vivace']],
+  [
+    'handel-hwv361',
+    'Sonata for Violin and Piano HWV 361',
+    'Georg Friedrich Händel',
+    ['Andante', 'Allegro', 'Adagio', 'Allegro'],
+  ],
+  [
+    'mozart-k379',
+    'Sonate for Violin and Piano K 379',
+    'Wolfgang Amadeus Mozart',
+    ['Adagio', 'Allegro', 'Tema. Andantino cantabile.'],
+  ],
+  ['rieding-op35-score', 'Concert in H moll', 'Oskar Rieding', ['Allegro moderato', 'Andante', 'Allegro moderato.']],
+  [
+    'rieding-op35-imslp-part',
+    'Concerto in B Minor',
+    'Otto Rieding',
+    ['I. Allegro moderato', 'II. Andante', 'III. Allegro moderato'],
+  ],
+  ['eccles-sonata-scan', 'Sonata', 'Henri Eccles', ['Grave', 'Courante', 'Adagio', 'Vivace']],
+  [
+    'handel-hwv361-scan',
+    'Sonata for Violin and Piano HWV 361',
+    'Georg Friedrich',
+    ['Andante', 'Allegro', 'Adagio', 'Allegro'],
+  ],
+  [
+    'mozart-k379-scan',
+    'Sonate for Violin and Piano K 379',
+    'Wolfgang Amadeus Mozart',
+    ['Adagio', 'Allegro', 'Tema. Andantino cantabile.'],
+  ],
+] as const;
+
+/** Each thread shows as a message port among the active resources. */
+const threads = () => process.getActiveResourcesInfo().filter((name) => name === 'MessagePort').length;
+
+function children(): string[] {
+  try {
+    return execFileSync('pgrep', ['-P', String(process.pid)], { encoding: 'utf8' })
+      .trim()
+      .split('\n');
+  } catch {
+    return [];
+  }
+}
+
+/** The memory of this process after a collection, in MB. */
+function memory(): number {
+  (globalThis as { gc?: () => void }).gc?.();
+  return Math.round(process.memoryUsage().rss / MB);
+}
+
+const stored = (path: string): StoredFile => ({ id: path, name: path, bytes: statSync(path).size, path });
+
+/** The files of a piece: the PDF with its name, or the pictures in the folder of its name, in page order. */
+function filesOf(name: string): StoredFile[] {
+  const root = join(folder as string, 'sheet-music');
+  if (existsSync(join(root, `${name}.pdf`))) return [stored(join(root, `${name}.pdf`))];
+  const pages = readdirSync(join(root, name)).filter((file) => /^page-\d+\.png$/.test(file));
+  return pages
+    .sort((a, b) => Number.parseInt(a.slice(5), 10) - Number.parseInt(b.slice(5), 10))
+    .map((file) => stored(join(root, name, file)));
+}
+
+interface Measured {
+  result: SheetResult;
+  reached: Map<string, number>;
+  ended: number;
+  peak: number;
+  after: number;
+}
+
+/** Runs one job as the server does, and prints the seconds of each step and the memory. */
+async function runJob(label: string, files: StoredFile[]): Promise<Measured> {
+  const started = performance.now();
+  const reached = new Map<string, number>();
+  let peak = 0;
+  const watch = setInterval(() => {
+    peak = Math.max(peak, process.memoryUsage().rss / MB);
+  }, 100);
+  const onUpdate = (update: EngineUpdate) => {
+    if (!reached.has(update.step)) reached.set(update.step, (performance.now() - started) / 1000);
+  };
+  const result = await runInThread('real', modelsDir)(
+    { kind: 'sheet', files },
+    onUpdate,
+    new AbortController().signal,
+  ).finally(() => clearInterval(watch));
+  const ended = (performance.now() - started) / 1000;
+  const after = memory();
+  const marks = SHEET_STEPS.map((step) => [step, reached.get(step) ?? ended] as const);
+  const seconds = marks.map(([step, at], i) => `${step} ${((marks[i + 1]?.[1] ?? ended) - at).toFixed(1)} s`);
+  console.log(
+    `${label}: ${seconds.join(', ')}; ${ended.toFixed(1)} s in all; peak ${Math.round(peak)} MB, ${after} MB after`,
+  );
+  if (result.kind !== 'sheet') throw new Error('Expected a sheet result.');
+  return { result, reached, ended, peak, after };
+}
+
+/** What is left of a job that has ended. */
+function expectNothingRunning(before: number) {
+  expect(threads()).toBe(before);
+  expect(children()).toEqual([]);
+}
+
+describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
+  it('finds the readings and the sheet music to read', () => {
+    expect(readdirSync(join(folder as string, 'readings')).length).toBeGreaterThan(0);
+    expect(readdirSync(join(folder as string, 'sheet-music')).length).toBeGreaterThan(0);
+  });
+
+  const withFiles = PIECES.filter(
+    ([name]) => folder && existsSync(join(folder, 'readings', `${name}.json`)) && filesOf(name).length > 0,
+  );
+
+  it.each(withFiles)(
+    'reads %s as the saved reading says, with the steps in order, and leaves nothing running',
+    async (name, title, composer, movements) => {
+      const before = threads();
+      const { result, reached } = await runJob(name, filesOf(name));
+      expect([...reached.keys()]).toEqual([...SHEET_STEPS]);
+      expect(result.title).toBe(title);
+      expect(result.composer).toBe(composer);
+      expect(result.movements.map((movement) => movement.title)).toEqual(movements);
+      expectNothingRunning(before);
+    },
+  );
+
+  it('reads the two pages of the app as 48 measures and 169 notes, as a PDF and as two pictures', async () => {
+    const before = threads();
+    for (const files of [filesOf('two-pages'), filesOf('two-pages-pictures')]) {
+      const { result, reached } = await runJob(
+        `two pages (${files.length} file${files.length === 1 ? '' : 's'})`,
+        files,
+      );
+      expect([...reached.keys()]).toEqual([...SHEET_STEPS]);
+      expect(result.musicXml.match(/<measure[ >]/g)).toHaveLength(48);
+      expect(result.musicXml.match(/<note[ >]/g)).toHaveLength(169);
+      expectNothingRunning(before);
+    }
+  });
+
+  it('keeps the memory of three jobs one after the other from growing', async () => {
+    const rssAfter: number[] = [];
+    for (let job = 1; job <= 3; job++)
+      rssAfter.push((await runJob(`two pages, job ${job}`, filesOf('two-pages'))).after);
+    expect(rssAfter[1]).toBeLessThanOrEqual(rssAfter[0] + 150);
+    expect(rssAfter[2]).toBeLessThanOrEqual(rssAfter[0] + 150);
+  });
+
+  describe('files that are not sheet music', () => {
+    const odd = join(folder ?? '.', 'odd');
+    const realPdf = () => readFileSync(filesOf('two-pages')[0].path);
+
+    it.each([
+      ['a truncated PDF (its first 1,000 bytes)', 'truncated.pdf', () => realPdf().subarray(0, 1000)],
+      ['text renamed .pdf', 'text.pdf', () => Buffer.from('These are only some words, not a score.\n')],
+      ['a file of zero bytes', 'empty.pdf', () => Buffer.alloc(0)],
+    ])('fails as unreadable for %s, and leaves nothing running', async (_name, file, content) => {
+      await mkdir(odd, { recursive: true });
+      const path = join(odd, file);
+      await writeFile(path, content());
+      const before = threads();
+      const error = await runJob(file, [stored(path)]).catch((e: unknown) => e);
+      expect(error).toMatchObject({ reason: 'unreadable' });
+      expectNothingRunning(before);
+    });
+  });
+});

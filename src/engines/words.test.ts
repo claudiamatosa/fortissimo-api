@@ -1,11 +1,29 @@
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { Strip } from '@claudiamatosa/fortissimo-core/sheet/types';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { tempDir } from '../test/tempDir.ts';
 import { createStripReader } from './words.ts';
+
+const hang = vi.hoisted(() => ({ on: false }));
+
+// While `hang.on` is set, Tesseract.js starts a thread and then never finishes starting, as with a broken install.
+vi.mock('tesseract.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('tesseract.js')>();
+  const { Worker: Thread } = await import('node:worker_threads');
+  return {
+    ...real,
+    createWorker: (...args: Parameters<typeof real.createWorker>) => {
+      if (!hang.on) return real.createWorker(...args);
+      new Thread('setInterval(() => {}, 1000)', { eval: true });
+      return new Promise(() => {});
+    },
+  };
+});
 
 const run = promisify(execFile);
 const HEADING = fileURLToPath(new URL('./fixtures/heading.png', import.meta.url));
@@ -30,12 +48,12 @@ const blank = (width: number, height: number, bytes = Math.max(0, width * height
   data: new Uint8ClampedArray(bytes).fill(255),
 });
 
-/** The worker threads of this process, one of which is the thread of Tesseract while it is open. */
+/** The worker threads of this process, one of which is the Tesseract.js thread while the reader is open. */
 const handles = () => (process.report.getReport() as { workers: unknown[] }).workers.length;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Waits until the thread of Tesseract has started, so that a signal can stop it while it loads or reads. */
+/** Waits until the Tesseract.js thread has started, so that a signal can stop it while it loads or reads. */
 async function started(before: number) {
   for (let i = 0; i < 500 && handles() <= before; i++) await wait(5);
 }
@@ -47,7 +65,7 @@ async function settles(before: number) {
 }
 
 describe('createStripReader', () => {
-  it('reads "II. Adagio" from the strip of a heading, with boxes inside the strip, and ends its thread on close', async () => {
+  it('reads "II. Adagio" from the strip of a heading, with boxes inside the strip, and ends the thread on close', async () => {
     const before = handles();
     const { read, close } = createStripReader();
     const strip = await headingStrip();
@@ -90,6 +108,7 @@ describe('createStripReader', () => {
       blank(100, 50, 100 * 50 * 4 - 1),
       blank(100, 50, 0),
       blank(100_000, 100_000, 4),
+      blank(2000, 3001),
       await headingStrip(),
     ];
     const words = await read(strips, new AbortController().signal);
@@ -149,7 +168,7 @@ describe('createStripReader', () => {
       Array.from({ length: 20 }, () => strip),
       controller.signal,
     );
-    // Tesseract is loading its WebAssembly and the English data now.
+    // The WebAssembly and the English data are loading now.
     await started(before);
     controller.abort(reason);
     await expect(reading).rejects.toBe(reason);
@@ -188,7 +207,7 @@ describe('createStripReader', () => {
   });
 
   it('loads the WebAssembly and the English data from node_modules, with every network path failing', async () => {
-    // A process of its own, since the thread of Tesseract has globals of its own: `--import` runs in it too.
+    // A separate process, since the worker thread has separate globals, and `--import` runs in it too.
     const block = `
       import http from 'node:http';
       import https from 'node:https';
@@ -219,5 +238,98 @@ describe('createStripReader', () => {
     );
 
     expect(JSON.parse(stdout)).toEqual(['II.', 'Adagio']);
+  });
+
+  it('refuses a second read while one runs, and reads on afterwards', async () => {
+    const { read, close } = createStripReader();
+    const strip = await headingStrip();
+    const signal = new AbortController().signal;
+
+    const first = read([strip], signal);
+    await expect(read([strip], signal)).rejects.toThrow('busy');
+    expect((await first)[0]).not.toEqual([]);
+    expect((await read([strip], signal))[0]).not.toEqual([]);
+    await close();
+  });
+
+  describe('with English data that is not the pinned file', () => {
+    it('rejects for a folder without the file, before Tesseract starts', async () => {
+      const before = handles();
+      const dir = await tempDir('words-');
+      const { read, close } = createStripReader({ langPath: dir });
+
+      await expect(read([await headingStrip()], new AbortController().signal)).rejects.toThrow('missing');
+      expect(handles()).toBe(before);
+      await close();
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('rejects for a file of another size or another content, and the process carries on', async () => {
+      const before = handles();
+      const dir = await tempDir('words-');
+      const { read, close } = createStripReader({ langPath: dir });
+      const strip = await headingStrip();
+      const signal = new AbortController().signal;
+
+      await writeFile(`${dir}/eng.traineddata.gz`, Buffer.from('not data'));
+      await expect(read([strip], signal)).rejects.toThrow('wrong size');
+      await writeFile(`${dir}/eng.traineddata.gz`, Buffer.alloc(2_952_873, 1));
+      await expect(read([strip], signal)).rejects.toThrow('wrong fingerprint');
+      await wait(300);
+      expect(handles()).toBe(before);
+      await close();
+      await rm(dir, { recursive: true, force: true });
+    });
+  });
+
+  describe('when Tesseract starts a thread and never finishes starting', () => {
+    const hanging = async (run: () => Promise<void>) => {
+      hang.on = true;
+      try {
+        await run();
+      } finally {
+        hang.on = false;
+      }
+    };
+
+    it('rejects when the start takes longer than the limit, and ends the thread', () =>
+      hanging(async () => {
+        const before = handles();
+        const { read, close } = createStripReader({ startLimitMs: 300 });
+
+        await expect(read([await headingStrip()], new AbortController().signal)).rejects.toThrow('did not start');
+        expect(await settles(before)).toBe(before);
+        await close();
+      }));
+
+    it('rejects with the reason of the signal when it is aborted during the start, and ends the thread', () =>
+      hanging(async () => {
+        const before = handles();
+        const { read, close } = createStripReader();
+        const controller = new AbortController();
+        const reason = new Error('Stopped');
+
+        const reading = read([await headingStrip()], controller.signal);
+        await started(before);
+        controller.abort(reason);
+
+        await expect(reading).rejects.toBe(reason);
+        expect(await settles(before)).toBe(before);
+        await close();
+      }));
+
+    it('closes without waiting for the start, and ends the thread', () =>
+      hanging(async () => {
+        const before = handles();
+        const { read, close } = createStripReader({ startLimitMs: 500 });
+
+        const reading = read([await headingStrip()], new AbortController().signal);
+        const rejected = expect(reading).rejects.toThrow();
+        await started(before);
+        await close();
+
+        expect(await settles(before)).toBe(before);
+        await rejected;
+      }));
   });
 });

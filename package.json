@@ -26,7 +26,7 @@
     "@apollo/server": "6.0.1",
     "@as-integrations/express5": "2.0.0",
     "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#c02fb0cf1b761d767d4a5071ff804535026c30ee",
-    "@claudiamatosa/homr-web": "github:claudiamatosa/homr-web#b4e393fc4abe7657f24a90f0772eb9f9edd41968",
+    "@claudiamatosa/homr-web": "github:claudiamatosa/homr-web#34a0eaa33a36127bbd4694a7174c839fb5c7412b",
     "@graphql-tools/schema": "11.0.11",
     "@napi-rs/canvas": "1.2.1",
     "@spotify/basic-pitch": "1.0.1",

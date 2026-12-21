@@ -23,7 +23,7 @@ export interface RecordingResult {
   backing: Uint8Array;
 }
 
-/** A recording result as stored: the backing is a file, named by its ID. */
+/** A recording result as stored: the backing is a file, named by the ID. */
 export type StoredRecordingResult = Omit<RecordingResult, 'backing'> & { backingFile: string };
 
 export type JobResult = SheetResult | RecordingResult;

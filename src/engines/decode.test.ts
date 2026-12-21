@@ -1,9 +1,9 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../test/tempDir.ts';
 import { decode, FORMATS, framesFor, isRecordingFormat, knownDuration } from './decode.ts';
 
@@ -262,6 +262,88 @@ describe('decode', () => {
       expect(framesFor(1)).toBeGreaterThan(44100);
       expect(framesFor(1)).toBeLessThan(3 * 44100);
       expect(framesFor(100_000)).toBe(600 * 44100);
+    });
+  });
+
+  describe('a fault of the server, which is not a fault of the file', () => {
+    const failure = (promise: Promise<unknown>) =>
+      promise.then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    /** A program for FFPROBE_PATH or FFMPEG_PATH, written to the folder of the test. */
+    async function program(name: string, text: string, mode: number) {
+      const path = join(dir, name);
+      await writeFile(path, text);
+      await chmod(path, mode);
+      return path;
+    }
+    let warn: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      delete process.env.FFPROBE_PATH;
+      delete process.env.FFMPEG_PATH;
+      vi.restoreAllMocks();
+    });
+
+    it('fails as failed, with the error as cause and one warning, for an upload that can not be opened (EACCES)', async () => {
+      const locked = join(dir, 'locked.mp3');
+      await copyFile(fixture('tone.mp3'), locked);
+      await chmod(locked, 0o000);
+      try {
+        const error = await failure(decode(locked, never));
+        expect(error).toBeInstanceOf(EngineError);
+        expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.calls[0])).toContain('EACCES');
+        expect(children()).toEqual([]);
+      } finally {
+        await chmod(locked, 0o600);
+      }
+    });
+
+    it('fails as unsupported, without a warning, for an upload that is not there, as sheet music fails as unreadable', async () => {
+      expect(await reasonOf(decode(join(dir, 'gone.mp3'), never))).toBe('unsupported');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('fails as failed for an ffprobe that can not be started (EACCES)', async () => {
+      process.env.FFPROBE_PATH = await program('not-executable', '#!/bin/sh\n', 0o644);
+      const error = await failure(decode(fixture('tone.mp3'), never));
+      expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
+    });
+
+    it('fails as failed for an ffprobe that is ended by the system', async () => {
+      process.env.FFPROBE_PATH = await program('killed-probe', '#!/bin/sh\nkill -9 $$\n', 0o755);
+      expect(await reasonOf(decode(fixture('tone.mp3'), never))).toBe('failed');
+    });
+
+    it('fails as failed for an ffmpeg that can not be started (EACCES)', async () => {
+      process.env.FFMPEG_PATH = await program('not-executable-either', '#!/bin/sh\n', 0o644);
+      const error = await failure(decode(fixture('tone.mp3'), never));
+      expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
+      expect(children()).toEqual([]);
+    });
+
+    it('fails as failed for an ffmpeg that is ended by the system', async () => {
+      process.env.FFMPEG_PATH = await program('killed-ffmpeg', '#!/bin/sh\nkill -9 $$\n', 0o755);
+      expect(await reasonOf(decode(fixture('tone.mp3'), never))).toBe('failed');
+      expect(children()).toEqual([]);
+    });
+
+    it('fails as failed for an ffprobe or an ffmpeg that is missing', async () => {
+      process.env.FFPROBE_PATH = join(dir, 'no-such-ffprobe');
+      expect(await reasonOf(decode(fixture('tone.mp3'), never))).toBe('failed');
+      delete process.env.FFPROBE_PATH;
+      process.env.FFMPEG_PATH = join(dir, 'no-such-ffmpeg');
+      expect(await reasonOf(decode(fixture('tone.mp3'), never))).toBe('failed');
+    });
+
+    it('still fails as unsupported for an ffprobe that ends with an error code, as for a file that is not sound', async () => {
+      process.env.FFPROBE_PATH = await program('failing-probe', '#!/bin/sh\nexit 1\n', 0o755);
+      expect(await reasonOf(decode(fixture('tone.mp3'), never))).toBe('unsupported');
     });
   });
 

@@ -8,6 +8,7 @@ import { createReader, MODELS, ReadError } from '@claudiamatosa/homr-web/node';
 import { JSDOM } from 'jsdom';
 import type { StoredFile } from '../files/fileStore.ts';
 import { modelPath } from './models.ts';
+import { openError as openUploadError } from './serverFault.ts';
 import { telemetryIsOff } from './telemetry.ts';
 import type { Engines } from './types.ts';
 import { createStripReader } from './words.ts';
@@ -33,19 +34,8 @@ function xmlParser() {
   };
 }
 
-/**
- * The error for a file that could not be opened. A file that is not there, or is a folder, is a bad upload
- * (`unreadable`). Anything else, such as no permission or no room, is a fault of the server: it is `failed`, keeps the
- * error as its cause, and is warned about with the code only, never with what the file holds.
- */
-function openError(error: unknown): EngineError {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  if (code === 'ENOENT' || code === 'EISDIR') return new EngineError('unreadable', 'A file could not be opened.');
-  console.warn(`A file of an upload could not be opened: ${code ?? 'unknown error'}`);
-  const failure = new EngineError('failed', 'A file could not be opened.');
-  failure.cause = error;
-  return failure;
-}
+/** A file that is not there, or is a folder, is `unreadable`; anything else is `failed` (see serverFault.ts). */
+const openError = (error: unknown) => openUploadError(error, 'unreadable');
 
 /**
  * Rejects with `too-large` for too many files, for a file over the limit, or for files that are over it together,

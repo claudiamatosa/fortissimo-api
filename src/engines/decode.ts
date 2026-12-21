@@ -1,8 +1,10 @@
-import { execFile, spawn } from 'node:child_process';
+import { type ExecFileException, execFile, spawn } from 'node:child_process';
+import { access, constants } from 'node:fs/promises';
 import { MAX_SECONDS } from '@claudiamatosa/fortissimo-core/audio/limits';
 import { SAMPLE_RATE, type Stereo } from '@claudiamatosa/fortissimo-core/audio/types';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { track } from './programs.ts';
+import { codeOf, openError, serverFault } from './serverFault.ts';
 
 /** Both programs together may run this long before the one running is ended. */
 const TIME_LIMIT_MS = 120_000;
@@ -79,7 +81,9 @@ export const framesFor = (duration: number | undefined): number =>
     ? UNKNOWN_FRAMES
     : Math.min(Math.ceil(duration * SAMPLE_RATE * 1.01) + SAMPLE_RATE, MOST_FRAMES);
 
-const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
+/** A program that could not be started: it is missing, can't be run, or the system has no room for another process. */
+const startError = (error: unknown, name: string) =>
+  serverFault(error, codeOf(error) === 'ENOENT' ? `${name} is missing` : `${name} could not be started`);
 
 /**
  * The duration in seconds, or undefined when the file does not give a usable one. Refuses a file with no sound and a
@@ -102,8 +106,17 @@ function probe(path: string, signal: AbortSignal, timeLeft: TimeLeft): Promise<n
       { timeout: Math.max(1, timeLeft()), killSignal: 'SIGKILL', signal, maxBuffer: 1 << 20 },
       (error, stdout, stderr) => {
         if (signal.aborted) return reject(signal.reason);
-        if (error && missing(error)) return reject(new EngineError('failed', 'ffprobe is missing.'));
-        if (error) return reject(new EngineError('unsupported', stderr.trim() || error.message));
+        if (error) {
+          const { code, killed, signal: ending } = error as ExecFileException;
+          // A program that did not start has a text code. One that ended with an error, which a file that is not
+          // sound makes, has a number, and so does one that wrote too much, which is a fault of the file too.
+          if (typeof code === 'string' && code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+            return reject(startError(error, 'ffprobe'));
+          }
+          // Ended by a signal that was not the time limit: by the system, for example for lack of memory.
+          if (ending && !killed) return reject(serverFault(error, 'ffprobe was ended by the system'));
+          return reject(new EngineError('unsupported', stderr.trim() || error.message));
+        }
         let read: { streams?: unknown[]; format?: { duration?: string; format_name?: string } };
         try {
           read = JSON.parse(stdout);
@@ -224,14 +237,15 @@ function stream(path: string, frames: number, signal: AbortSignal, timeLeft: Tim
       if (errors.length < 2000) errors += chunk.toString();
     });
     child.on('error', (error) => {
-      const reason = missing(error) ? new EngineError('failed', 'ffmpeg is missing.') : error;
       // A program that did not start has nothing to close.
-      if (child.pid === undefined) settle(() => reject(reason));
-      else stop(reason);
+      if (child.pid === undefined) settle(() => reject(startError(error, 'ffmpeg')));
+      else stop(serverFault(error, 'ffmpeg could not be read'));
     });
     child.on('close', (code) => {
       settle(() => {
         if (failure !== undefined) return reject(failure);
+        // Ended by a signal that was not sent from here: by the system, for example for lack of memory.
+        if (code === null) return reject(serverFault(new Error('ended by a signal'), 'ffmpeg was ended by the system'));
         if (code !== 0 || count === 0) return reject(new EngineError('unsupported', errors.trim() || undefined));
         resolve({ left: trimmed(left, count), right: trimmed(right, count) });
       });
@@ -245,6 +259,11 @@ function stream(path: string, frames: number, signal: AbortSignal, timeLeft: Tim
  * and ffmpeg share one time limit, `limit` in milliseconds.
  */
 export async function decode(path: string, signal: AbortSignal, limit = TIME_LIMIT_MS): Promise<Stereo> {
+  signal.throwIfAborted();
+  // An upload that the server can't open is a fault of the server, which ffprobe would report as a file it can't read.
+  await access(path, constants.R_OK).catch((error: unknown) => {
+    throw openError(error, 'unsupported');
+  });
   signal.throwIfAborted();
   const timeLeft = makeDeadline(limit);
   const duration = await probe(path, signal, timeLeft);

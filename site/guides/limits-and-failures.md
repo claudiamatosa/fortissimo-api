@@ -131,6 +131,6 @@ Try: send fewer pages at a time, or save the pages at a lower resolution, and se
 
 ### `FAILED`
 
-Something else went wrong. This is the reason for a fault of the server and not of the file: the server ran out of memory while it read the pages, a file of an upload could not be opened because of the permissions or the disk (the log has a warning with the error code), a thread of the job ended before it sent a result, the job ran longer than `MAX_JOB_MINUTES`, a program such as ffmpeg is missing, or the telemetry of onnxruntime-node is not off.
+Something else went wrong. This is the reason for a fault of the server and not of the file: the server ran out of memory while it read the pages, a file of an upload could not be opened because of the permissions or the disk (the log has a warning with the error code), a thread of the job ended before it sent a result, the job ran longer than `MAX_JOB_MINUTES`, a program such as ffmpeg is missing, can't be started or was ended by the system, or the telemetry of onnxruntime-node is not off.
 
 Try: read the log with `docker compose logs api`, check that the container has the 4 GiB of memory that the longest recordings take (see [Host it yourself](hosting.md)), and send the file again. If the line of the job in the log names `MAX_JOB_MINUTES`, raise `MAX_JOB_MINUTES` or send less music at a time. If it fails again with the same file, shorten the recording or send fewer pages.

@@ -33,7 +33,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test # src and site
       - run: npm run e2e
       - run: npm run build
 

@@ -15,10 +15,12 @@
     "lint": "biome check --error-on-warnings",
     "format": "biome check --write",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run src",
+    "test": "vitest run src site",
     "e2e": "vitest run e2e",
     "test:real": "MallocLargeCache=0 vitest run --config vitest.real.config.ts",
-    "codegen": "graphql-codegen --config codegen.ts"
+    "codegen": "graphql-codegen --config codegen.ts",
+    "docs": "node site/build.ts",
+    "docs:dev": "node site/serve.ts"
   },
   "dependencies": {
     "@apollo/server": "6.0.1",
@@ -53,6 +55,7 @@
     "@types/jsdom": "30.0.0",
     "@types/node": "26.6.11",
     "@types/ws": "8.18.2",
+    "marked": "18.4.2",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

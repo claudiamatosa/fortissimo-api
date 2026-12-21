@@ -14,6 +14,7 @@ npm start          # runs the compiled server
 npm test           # unit tests
 npm run e2e        # end to end tests
 npm run lint       # Biome
+npm run docs       # builds the documentation site into .tmp/site
 npm run typecheck  # TypeScript
 npm run test:real  # the real models, when REAL_FILES names a folder with songs and sheet music
 ```
@@ -21,6 +22,8 @@ npm run test:real  # the real models, when REAL_FILES names a folder with songs 
 `PORT`, `DATA_DIR`, `MODELS_DIR`, `KEEP_MINUTES`, `MAX_QUEUE`, `API_KEY`, `ALLOWED_ORIGINS`, `NODE_ENV` and `ENGINE` set how the server runs, as read in `src/config.ts`.
 
 ## Run it in a container
+
+The guide [Host it yourself](site/guides/hosting.md) explains this for someone who runs the server for others, with every setting and the safety steps. This section keeps the measurements.
 
 The image holds the server, ffmpeg and nothing that builds code. It runs as the user `node` (uid 1000) and listens on port 4000.
 
@@ -30,9 +33,9 @@ docker compose ps              # shows "healthy" after about 5 to 10 seconds
 docker compose down            # stops it; the volumes stay
 ```
 
-The health check runs every 2 seconds during the first 20 seconds (`--start-period` and `--start-interval`, which need Docker 25 or later; 29.9.3 was used here), then every 30 seconds.
+The health check runs every 2 seconds during the first 20 seconds (`--start-period` and `--start-interval`, which need Docker 25 or later; 29.9.3 was used here), then every 30 seconds. Docker older than 25 fails to build the image, because the flags of the health check are not supported there.
 
-The first job of each kind downloads its models into the volume `fortissimo-api_models`: 419 MB in all (264 MB for recordings and 155 MB for sheet music), which added about 37 seconds to the first recording job and 31 seconds to the first sheet music job on the machine where this was measured. This is the only time the container contacts the network. Later starts download nothing.
+The first job of each kind downloads the models of that kind into the volume `fortissimo-api_models`: 438 MB in all (264 MB for recordings and 175 MB for sheet music), which added about 37 seconds to the first recording job and 31 seconds to the first sheet music job on the machine where this was measured. This is the only time the container contacts the network. Later starts download nothing.
 
 Set these in the environment of the host, or in a `.env` file beside `compose.yaml`:
 
@@ -61,7 +64,7 @@ Measured in the container on Linux (arm64) with `MALLOC_MMAP_THRESHOLD_=131072`,
 | -------------------------------------------------------- | -------------- | -------------------------------------------------- |
 | Recording of two minutes                                 | 2.6 to 2.7 GiB | 151 to 235 MiB, also after three in a row          |
 | Recording of 9 minutes 50 seconds, the longest accepted  | 3.52 GiB       | 299 MiB (after a sheet music job that followed it) |
-| Sheet music of two pages, on its own                     | 1.2 GiB        | 101 to 369 MiB                                     |
+| Sheet music of two pages, alone                          | 1.2 GiB        | 101 to 369 MiB                                     |
 | Sheet music of two pages, right after the long recording | 1.8 GiB        | 299 MiB                                            |
 
 A recording of two minutes took 141 seconds, a recording of 9 minutes 50 seconds 750 to 754 seconds and two pages of sheet music 50 seconds, once the models were in the volume. Jobs run one at a time: a job that is sent while another runs waits as `QUEUED`. A recording longer than 10 minutes is refused as `TOO_LONG` after 2 seconds, with 297 MiB held.
@@ -70,13 +73,13 @@ What counts toward the limit `mem_limit: 4g` (and `memswap_limit: 4g`, so that s
 
 ## Memory
 
-A recording of two minutes peaks at about 4 GB while it is separated. On macOS, the memory figures of `npm run test:real` need `MallocLargeCache=0`, which the script sets: without it freed blocks stay in a cache of the system, and the process shows 700 MB or more after a job that has ended. A server run directly on macOS holds about 2.2 to 2.4 GB after several jobs, and that memory is reused by the next job, not added to. On Linux, the container sets the equivalent for glibc, `MALLOC_MMAP_THRESHOLD_=131072`.
+On macOS, a recording of two minutes peaks at about 4 GB while it is separated. The memory figures of `npm run test:real` need `MallocLargeCache=0`, which the script sets: without it freed blocks stay in a cache of the system, and the process shows 700 MB or more after a job that has ended. A server run directly on macOS holds about 2.2 to 2.4 GB after several jobs, and that memory is reused by the next job, not added to. On Linux, the container sets the equivalent for glibc, `MALLOC_MMAP_THRESHOLD_=131072`.
 
 Reading sheet music takes about 1.7 to 1.8 GB at the peak and about 0.8 to 0.9 GB after a job on macOS, and about 12 to 18 seconds a page (19 to 65 seconds for the pieces of two to five pages that were measured). The files of one sheet music job may add up to 200 MB, and each is held in memory while they are read, because homr-web posts them to a separate thread, and a blob that is backed by a file can't be posted to another thread.
 
 The real tests of sheet music read these in the folder `REAL_FILES`:
 
-- `readings/`: copies of `src/sheet/readings/*.json` of fortissimo-core. A piece is tested only if its reading is here and its source is in `sheet-music/`.
+- `readings/`: copies of `src/sheet/readings/*.json` of fortissimo-core. A piece is tested only if a reading of it is here and a source for it is in `sheet-music/`.
 - `sheet-music/<reading>.pdf`, or the folder `sheet-music/<reading>/` with `page-1.png`, `page-2.png` and so on, for the pictures of a scan: the file or pictures that the reading of that name was made from (for example `eccles-sonata.pdf` and `eccles-sonata-scan/`). They come from the Mutopia Project and IMSLP files that are in `.tmp/sheet-music` of the app repository.
 - `sheet-music/two-pages.pdf` and `sheet-music/two-pages-pictures/page-1.png` and `page-2.png`: `e2e/fixtures/two-pages.pdf`, `page-1.png` and `page-2.png` of the app repository. The tests that need them are skipped when they are absent.
 - `odd/`: made by the tests, which write there the truncated PDF, the text renamed `.pdf` and the empty file.
@@ -91,7 +94,7 @@ The install script of onnxruntime-node downloads CUDA libraries that the server 
 
 ## Documentation
 
-The documentation site is still to be published.
+The documentation is at https://claudiamatosa.github.io/fortissimo-api/: a reference of the schema, and four guides ([host it yourself](site/guides/hosting.md), [your first conversion](site/guides/first-conversion.md), [limits and failures](site/guides/limits-and-failures.md) and [models and licences](site/guides/models-and-licences.md)). `npm run docs` builds the site into `.tmp/site`, and `npm run docs:dev` serves it on `http://localhost:4001/`, built again each time a page is opened. The guides are in `site/guides`, and `npx vitest run site` checks them against the code and the schema.
 
 ## Licence
 

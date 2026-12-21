@@ -14,7 +14,7 @@ services:
       # Origins that may call the API from a browser, separated by commas.
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
     volumes:
-      # The models, 419 MB, downloaded on the first job and kept between runs.
+      # The models, 438 MB, downloaded on the first job and kept between runs.
       - models:/models
       # Uploads and results, on disk. The server empties the folder when it starts. Up to 200 waiting uploads of 200 MB
       # each stay for KEEP_MINUTES, so the folder may hold about 40 GB, plus results. Disk is not counted in mem_limit.

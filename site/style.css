@@ -1,0 +1,195 @@
+:root {
+  color-scheme: light dark;
+  --text: #1a1a1a;
+  --page: #ffffff;
+  --quiet: #f1f1f4;
+  --line: #595959;
+  --link: #0a3a8a;
+  --accent: #4a1d96;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f2f2f2;
+    --page: #14141a;
+    --quiet: #24242e;
+    --line: #b8b8c4;
+    --link: #a9c8ff;
+    --accent: #d6c2ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font:
+    1.125rem / 1.6 system-ui,
+    sans-serif;
+}
+
+header,
+main,
+footer {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+a {
+  color: var(--link);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+nav a {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+nav a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+}
+
+h1 {
+  margin-top: 2rem;
+}
+
+h2 {
+  margin-top: 2.5rem;
+}
+
+code,
+pre {
+  font:
+    0.95rem / 1.5 ui-monospace,
+    monospace;
+}
+
+code {
+  background: var(--quiet);
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  background: var(--quiet);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  overflow-wrap: normal;
+}
+
+table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 4px solid var(--line);
+}
+
+.guides {
+  padding: 0;
+  list-style: none;
+}
+
+.guides li {
+  margin: 1rem 0;
+}
+
+.guides li > a {
+  font-weight: 700;
+}
+
+.guides p {
+  margin: 0;
+}
+
+.type {
+  border-top: 1px solid var(--line);
+  margin-top: 2rem;
+}
+
+.kind {
+  font-size: 1rem;
+  font-weight: 400;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  padding: 0 0.4rem;
+}
+
+.member {
+  margin: 1.5rem 0;
+  padding-left: 1rem;
+  border-left: 4px solid var(--line);
+}
+
+.member h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.member p {
+  margin: 0.25rem 0;
+}
+
+.args {
+  color: var(--text);
+}
+
+.arguments {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.deprecated {
+  font-weight: 700;
+}
+
+footer {
+  margin-top: 4rem;
+  padding-bottom: 2rem;
+  border-top: 1px solid var(--line);
+}

@@ -10,6 +10,7 @@ import type { BeatGrid, Movement, SungNote } from '@claudiamatosa/fortissimo-cor
 import { endPrograms, newProgramList, type ProgramList } from '../engines/programs.ts';
 import { switchOffTelemetry } from '../engines/telemetry.ts';
 import type { EngineUpdate } from '../engines/types.ts';
+import { SERVER_REASONS } from '../graph/schema.ts';
 import { describeError } from '../log.ts';
 import type { Run } from './queue.ts';
 import type { JobInput, JobResult } from './types.ts';
@@ -34,25 +35,6 @@ export type FromWorker =
   | { type: 'update'; update: EngineUpdate }
   | { type: 'result'; result: JobResult }
   | { type: 'error'; reason: FailureReason; cause?: string };
-
-/** Every reason, so that a reason that is added makes the build fail. */
-const REASONS = {
-  unsupported: true,
-  download: true,
-  'no-melody': true,
-  'no-music': true,
-  'time-signature': true,
-  'no-beat': true,
-  unreadable: true,
-  'too-long': true,
-  'not-practice': true,
-  'newer-practice': true,
-  sound: true,
-  'reading-download': true,
-  'too-large': true,
-  closed: true,
-  failed: true,
-} satisfies Record<FailureReason, true>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isOptionalString = (value: unknown) => value === undefined || typeof value === 'string';
@@ -151,8 +133,8 @@ export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run
           else fail('failed', 'The thread of the job sent a result that is not valid.');
         } else if (message.type === 'error') {
           const { reason, cause } = message;
-          if (typeof reason !== 'string' || !Object.hasOwn(REASONS, reason)) {
-            fail('failed', 'The thread of the job sent a failure reason that does not exist.');
+          if (!SERVER_REASONS.includes(reason as FailureReason)) {
+            fail('failed', 'The thread of the job sent a failure reason that does not exist on a server.');
           } else {
             fail(reason as FailureReason, typeof cause === 'string' ? cause : undefined);
           }

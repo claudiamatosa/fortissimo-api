@@ -80,6 +80,11 @@ describe('runInThread, with messages that may be wrong', () => {
     expect(outcome).toMatchObject({ reason: 'failed' });
   });
 
+  it('ends as failed for a reason of core that can not happen on a server', async () => {
+    const outcome = await endsAs(recording, (t) => t.emit('message', { type: 'error', reason: 'closed' }));
+    expect(outcome).toMatchObject({ reason: 'failed' });
+  });
+
   it('rebuilds an EngineError from the reason', async () => {
     const outcome = await endsAs(recording, (t) => t.emit('message', { type: 'error', reason: 'too-long' }));
     expect(outcome).toBeInstanceOf(EngineError);

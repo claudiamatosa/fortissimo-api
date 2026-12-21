@@ -1,31 +1,17 @@
 import { spawn } from 'node:child_process';
 import { isMainThread } from 'node:worker_threads';
+import { SAMPLE_RATE } from '@claudiamatosa/fortissimo-core/audio/types';
 import { encodeWav } from '@claudiamatosa/fortissimo-core/audio/wav';
-import { EngineError, type FailureReason, SHEET_STEPS, STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
+import { EngineError, SHEET_STEPS, STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
 import { toMusicXml } from '@claudiamatosa/fortissimo-core/score/musicxml';
 import { makeScore } from '@claudiamatosa/fortissimo-core/score/score';
 import type { BeatGrid, SungNote } from '@claudiamatosa/fortissimo-core/score/types';
 import type { StoredFile } from '../files/fileStore.ts';
+import { SERVER_REASONS } from '../graph/schema.ts';
 import type { RecordingResult, SheetResult } from '../jobs/types.ts';
 import { track } from './programs.ts';
 import type { Engines } from './types.ts';
 
-const REASONS: FailureReason[] = [
-  'unsupported',
-  'download',
-  'no-melody',
-  'no-music',
-  'time-signature',
-  'no-beat',
-  'unreadable',
-  'too-long',
-  'sound',
-  'reading-download',
-  'too-large',
-  'failed',
-];
-
-const SAMPLE_RATE = 44100;
 const BEATS: BeatGrid = {
   beats: Array.from({ length: 32 }, (_, i) => i * 0.5),
   beatsPerBar: 4,
@@ -69,7 +55,7 @@ function withProgram(name: string, signal: AbortSignal): Promise<void> {
  */
 function react(name: string, signal: AbortSignal): Promise<void> | undefined {
   signal.throwIfAborted();
-  const reason = name.startsWith('fail-') ? REASONS.find((r) => name.slice(5).startsWith(r)) : undefined;
+  const reason = name.startsWith('fail-') ? SERVER_REASONS.find((r) => name.slice(5).startsWith(r)) : undefined;
   if (reason) throw new EngineError(reason);
   // Outside a worker thread there is nothing to end but the whole process, so nothing happens.
   if (name.startsWith('crash') && !isMainThread) process.exit(1);

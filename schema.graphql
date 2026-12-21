@@ -144,7 +144,7 @@ enum Step {
 }
 
 """
-Why a job has the state `FAILED`. Only the reasons that can happen on a server are listed.
+Why a job has the state `FAILED`. The reasons of fortissimo-core that can't happen on a server are not listed.
 """
 enum FailureReason {
   """
@@ -188,7 +188,7 @@ enum FailureReason {
   TOO_LONG
 
   """
-  The sound of the file could not be decoded.
+  Not returned by this server today: a file whose sound can't be decoded ends as `UNSUPPORTED`. It is listed because fortissimo-core has this reason.
   """
   SOUND
 

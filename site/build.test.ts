@@ -61,11 +61,28 @@ describe('buildSite', () => {
     }
   });
 
+  it('marks the page that is open in the navigation, also for a guide', () => {
+    for (const guide of GUIDES) {
+      const html = readFileSync(join(out, 'guides', `${guide.file}.html`), 'utf8');
+      const marked = [...html.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((match) => match[1]);
+
+      expect(marked).toEqual([`../guides/${guide.file}.html`]);
+    }
+  });
+
+  it('finds a request to another site in CSS, also when it has no protocol', () => {
+    const request = /url\(\s*['"]?(?:https?:)?\/\//i;
+
+    expect(request.test('a{background:url(//host/x.png)}')).toBe(true);
+    expect(request.test('a{background:url("https://host/x.png")}')).toBe(true);
+    expect(request.test('a{background:url(x.png)}')).toBe(false);
+  });
+
   it('loads nothing from another site: the only addresses are links that a person clicks', () => {
     for (const page of files(out)) {
       const text = readFileSync(page, 'utf8');
       expect(text, page).not.toMatch(/<(?:script|img|iframe|source|video|audio)\b/i);
-      expect(text, page).not.toMatch(/url\(\s*['"]?https?:/i);
+      expect(text, page).not.toMatch(/url\(\s*['"]?(?:https?:)?\/\//i);
       expect(text, page).not.toMatch(/@import/i);
       for (const [tag] of text.matchAll(/<[a-z]+\b[^>]*\bhttps?:\/\/[^>]*>/gi)) expect(tag, page).toMatch(/^<a\b/);
     }

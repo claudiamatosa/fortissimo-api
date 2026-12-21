@@ -1,11 +1,11 @@
 # Host it yourself
 
-This guide takes you from nothing to a running server, and then through the settings, the memory and disk you need, and what to do before other people can reach it. You need to be comfortable with Docker and a terminal. You do not need to know GraphQL: the next guide, [Your first conversion](first-conversion.md), shows every request.
+With this guide you go from nothing to a running server, and then through the settings, the memory and disk you need, and what to do before other people can reach it. You need to be comfortable with Docker and a terminal. You do not need to know GraphQL: the next guide, [Your first conversion](first-conversion.md), shows every request.
 
 ## What you need
 
 - Docker 25 or later, with Docker Compose. Older versions fail to build the image, because the health check uses the flags `--start-period` and `--start-interval`.
-- At least 4 GiB of memory for the container. A recording of ten minutes peaks at 3.52 GiB. See [Memory](#memory).
+- At least 4 GiB of memory for the container. A recording of 9 minutes 50 seconds, the longest measured, peaks at 3.52 GiB. See [Memory](#memory).
 - Disk for the models (about 438 MB, once) and for the uploads and results. See [Disk](#disk).
 - An internet connection for the first job of each kind, which downloads the models. After that the server contacts nothing. See [What the server contacts](#what-the-server-contacts).
 
@@ -44,31 +44,31 @@ The first start downloads nothing. The models are downloaded by the first job of
 
 Each model is checked against a fixed SHA-256 fingerprint before it is used. [Models and licences](models-and-licences.md) lists them. To download the models again, run `docker volume rm fortissimo-api_models` while the container is stopped.
 
-To try the setup without downloading anything, set `ENGINE=stand-in` (see below). The server then returns fixed results, so that you can follow the guides at once. Remove the setting for real conversions.
+To try the setup without downloading anything, put `ENGINE=stand-in` in a `.env` file beside `compose.yaml` before you start the server (see [Settings](#settings)). The server then returns fixed results, so that you can follow the guides at once. Remove the setting for real conversions.
 
 ## Settings
 
-The server reads these variables of the environment. Set them in the environment of the host, or in a `.env` file beside `compose.yaml`.
+The server reads these variables of the environment. With Docker, set the five that `compose.yaml` passes to the container in the environment of the host, or in a `.env` file beside `compose.yaml`. The other four are fixed by the image and by `compose.yaml`, and are for running without Docker (see [Without Docker](#without-docker)).
 
-| Variable          | Default                             | Use                                                                                                                                     |
-| ----------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`            | `4000`                              | The port the server listens on inside the container. Use `0` for a free port that the system assigns.                                   |
-| `DATA_DIR`        | `./data` (`/data` in the image)     | The folder for uploads and results. The server empties it when it starts, so nothing is kept after a restart.                           |
-| `MODELS_DIR`      | `./models` (`/models` in the image) | The folder for the models.                                                                                                              |
-| `KEEP_MINUTES`    | `60`                                | How many minutes an upload that no job has taken, and a finished job with the results of the job, are kept. At least 1.                 |
-| `MAX_QUEUE`       | `10`                                | How many jobs may wait while another runs. At least 1. See [One job at a time](#one-job-at-a-time).                                     |
-| `API_KEY`         | none                                | A key that every request must carry as `Authorization: Bearer <key>`. Without it the server is open. See [Keep it safe](#keep-it-safe). |
-| `ALLOWED_ORIGINS` | none                                | The origins of web pages that may call the API from a browser, separated by commas, such as `https://app.example`.                      |
-| `NODE_ENV`        | `production` in the image           | Unless it is `production`, the server shows the Apollo Sandbox at `/graphql` and puts stack traces in error responses.                  |
-| `ENGINE`          | `real`                              | `real` runs the models. `stand-in` replaces them with fixed results.                                                                    |
+| Variable          | Default                             | Use                                                                                                                                                                                   | Passed by compose.yaml |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `API_KEY`         | none                                | A key that every request must carry as `Authorization: Bearer <key>`. Without it the server is open. See [Keep it safe](#keep-it-safe).                                               | Yes                    |
+| `ALLOWED_ORIGINS` | none                                | The origins of web pages that may call the API from a browser, separated by commas, such as `https://app.example`.                                                                    | Yes                    |
+| `KEEP_MINUTES`    | `60`                                | How many minutes an upload that no job has taken, and a finished job with the results of the job, are kept. At least 1.                                                               | Yes                    |
+| `MAX_QUEUE`       | `10`                                | How many jobs may wait while another runs. At least 1. See [One job at a time](#one-job-at-a-time).                                                                                   | Yes                    |
+| `ENGINE`          | `real`                              | `real` runs the models. `stand-in` replaces them with fixed results.                                                                                                                  | Yes                    |
+| `PORT`            | `4000`                              | The port the server listens on. In the container it is 4000, which `compose.yaml` publishes and the health check uses. Without Docker, `0` gives a free port that the system assigns. | No                     |
+| `DATA_DIR`        | `./data` (`/data` in the image)     | The folder for uploads and results. The server empties it when it starts, so nothing is kept after a restart.                                                                         | No                     |
+| `MODELS_DIR`      | `./models` (`/models` in the image) | The folder for the models.                                                                                                                                                            | No                     |
+| `NODE_ENV`        | `production` in the image           | Unless it is `production`, the server shows the Apollo Sandbox at `/graphql` and puts stack traces in error responses.                                                                | No                     |
 
-A number that is not a whole number, or is below the least, stops the server at start with a message such as `KEEP_MINUTES must be a whole number of at least 1, not "0"`.
+A variable that is not set, or is empty, has the default. A number that is not a whole number, or is below the minimum, stops the server at start with a message such as `KEEP_MINUTES must be a whole number of at least 1, not "0"`.
 
-`compose.yaml` passes only `API_KEY` and `ALLOWED_ORIGINS` to the container. To set another variable, add it under `environment:` in `compose.yaml`. If you change `PORT`, change the published port too.
+To set a variable that `compose.yaml` does not pass, add it under `environment:` there, and change the published port too if you change `PORT`.
 
 ## Memory
 
-A recording takes about 20 MB of memory for each minute and for each copy that is held, and the audio models take 264 MB. The figures below were measured in the container on Linux (arm64), as `docker stats` prints them.
+The figures below were measured in the container on Linux (arm64), as `docker stats` prints them.
 
 | Job                                                      | Peak           | After the job                                      |
 | -------------------------------------------------------- | -------------- | -------------------------------------------------- |
@@ -90,7 +90,7 @@ The times were 141 seconds for a recording of two minutes, 750 to 754 seconds fo
 - The server accepts up to 200 waiting uploads of 200 MB each. That is about 40 GB at the most, held for `KEEP_MINUTES`, plus the results. A backing track for the longest recording is about 100 MB.
 - `/tmp` in the container is in memory (64 MB) and was not used in the measurements.
 
-If the disk of the host is smaller than 40 GB, make sure that your users do not upload that much, for example with a reverse proxy that limits uploads. Without a key, anyone who can reach the port can fill the disk.
+If the disk of the host is smaller than 40 GB, set an `API_KEY`, so that only people you trust can upload, and a smaller `KEEP_MINUTES`, so that waiting uploads are deleted sooner. A reverse proxy limits the size of one request, not the total on disk. Without a key, anyone who can reach the port can fill the disk.
 
 ## One job at a time
 
@@ -104,7 +104,7 @@ Jobs run one at a time. A job that is sent while another runs waits in line with
 - A server without a key on a private network can still be reached by a web page that points a domain at it, so a key is the protection there too.
 - `ALLOWED_ORIGINS` is for web pages on other sites that call the API from a browser. A page of another site that is not listed can neither read responses nor open the socket. Programs such as `curl` send no origin, so this setting does not limit them: the key does.
 - `NODE_ENV=production`, which the image sets, turns the Apollo Sandbox and the error details (stack traces) off. Leave it on for a server that other people use.
-- The server speaks plain HTTP and listens on every network interface inside the container. For anything beyond the local network, put a reverse proxy with TLS in front, so that the key and the uploads are not sent in the clear. With Caddy, which proxies the web socket of subscriptions too, the whole file is:
+- The server uses plain HTTP and listens on every network interface inside the container. For anything beyond the local network, put a reverse proxy with TLS in front, so that the key and the uploads are not sent in the clear. With Caddy, which proxies the web socket of subscriptions too, the whole file is:
 
   ```
   convert.example.org {
@@ -112,7 +112,7 @@ Jobs run one at a time. A job that is sent while another runs waits in line with
   }
   ```
 
-  Set the limit for the size of a request body of the proxy to at least 200 MB, or uploads end with an error of the proxy before they reach the server.
+  Set the request body limit of the proxy to at least 200 MB, or uploads end with an error of the proxy before they reach the server.
 - The container runs as the user `node` (uid 1000), the file system is read only except the volumes and `/tmp`, all capabilities are dropped and the container can't gain privileges.
 - A file that is uploaded is never trusted. ffmpeg runs without a shell and reads only files of known sound formats.
 

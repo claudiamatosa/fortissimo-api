@@ -23,7 +23,7 @@ npm run test:real  # the real models, when REAL_FILES names a folder with songs 
 
 ## Run it in a container
 
-The guide [Host it yourself](site/guides/hosting.md) explains this for someone who runs the server for others, with every setting and the safety steps. This section keeps the measurements.
+The guide [Host it yourself](site/guides/hosting.md) explains this for someone who runs the server for others, with every setting and the safety steps. The measurements are in this section.
 
 The image holds the server, ffmpeg and nothing that builds code. It runs as the user `node` (uid 1000) and listens on port 4000.
 

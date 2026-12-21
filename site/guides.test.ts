@@ -42,6 +42,24 @@ describe('hosting.md', () => {
     for (const name of names) expect(hosting, name).toContain(`\`${name}\``);
   });
 
+  it('says for every variable whether compose.yaml passes it, and compose.yaml passes what the guide says', () => {
+    const passed = [...read('compose.yaml').matchAll(/^\s+([A-Z_]+): \$\{\1:-\}/gm)].map((match) => match[1]);
+    const rows = [...hosting.matchAll(/^\| `([A-Z_]+)`\s*\|.*\|\s*(Yes|No)\s*\|$/gm)];
+    const described = rows.filter((row) => row[2] === 'Yes').map((row) => row[1]);
+
+    expect(passed.sort()).toEqual(['ALLOWED_ORIGINS', 'API_KEY', 'ENGINE', 'KEEP_MINUTES', 'MAX_QUEUE']);
+    expect(described.sort()).toEqual(passed);
+    expect(rows).toHaveLength(9);
+  });
+
+  it('does not tell the reader to set a variable that compose.yaml does not pass in a .env file', () => {
+    const notPassed = ['PORT', 'DATA_DIR', 'MODELS_DIR', 'NODE_ENV'];
+    const sentences = hosting.split(/(?<=[.:])\s+|\n/).filter((sentence) => sentence.includes('.env'));
+
+    expect(sentences.length).toBeGreaterThan(0);
+    for (const sentence of sentences) for (const name of notPassed) expect(sentence).not.toContain(name);
+  });
+
   it('gives every figure of the memory table of the README, in GiB', () => {
     const table = read('README.md')
       .split('\n')
@@ -126,11 +144,15 @@ describe('limits-and-failures.md', () => {
 
   it('names every HTTP status that the code can return', () => {
     const code = [read('src/files/routes.ts'), read('src/graph/access.ts'), read('src/server.ts')].join('\n');
-    const statuses = new Set([...code.matchAll(/(?:status|answer)\((\d{3})/g)].map((match) => match[1]));
-    // The status of an error that Express meets is 4xx or 500: a body that is not JSON, or one that is too large.
+    const statuses = new Set(
+      [...code.matchAll(/(?:status|answer)\((\d{3})/g), ...code.matchAll(/done\(false, (\d{3})/g)].map(
+        (match) => match[1],
+      ),
+    );
+    // The status of an error in Express is 4xx or 500: a body that is not JSON, or one that is too large.
     for (const status of ['400', '413', '500']) statuses.add(status);
 
-    expect([...statuses].sort()).toEqual(['201', '400', '401', '404', '413', '429', '500']);
+    expect([...statuses].sort()).toEqual(['201', '400', '401', '403', '404', '413', '429', '500']);
     for (const status of statuses) expect(limits, status).toMatch(new RegExp(`\\b${status}\\b`));
   });
 
@@ -146,7 +168,10 @@ describe('limits-and-failures.md', () => {
       'QUEUE_FULL',
       'TOO_MANY_FILES',
     ]);
-    for (const code of [...codes, 'UNAUTHENTICATED']) expect(limits, code).toContain(`\`${code}\``);
+    for (const code of codes) expect(limits, code).toContain(`\`${code}\``);
+    // A missing key is the status 401, and on the socket the close code 4403 of graphql-ws. No such code exists.
+    expect(limits).not.toContain('UNAUTHENTICATED');
+    expect(limits).toContain('4403');
   });
 
   it('names the limits with the values of the code', () => {

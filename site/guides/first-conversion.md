@@ -2,7 +2,7 @@
 
 This guide converts one PDF of sheet music and one recording, with `curl`. Every conversion has the same four steps: upload the file, start a job, follow the job, read the result.
 
-You need a running server (see [Host it yourself](hosting.md)), `curl`, a PDF of sheet music and a recording in a common format such as MP3, WAV, FLAC or M4A. The commands use `http://localhost:4000`: change it if your server is somewhere else. The examples read the responses with `jq`, a separate program for JSON; without it, read the JSON by eye.
+You need a running server (see [Host it yourself](hosting.md)), `curl`, a PDF of sheet music and a recording in a common format such as MP3, WAV, FLAC or M4A. The commands use `http://localhost:4000`: change it if your server is somewhere else. The examples use `jq`, a separate program for JSON, to read the responses. Without it, read the JSON by eye.
 
 GraphQL requests are `POST` requests to `/graphql` with a JSON body that holds a `query` and, when the query has `$variables`, an object `variables`. You do not need to know more than that.
 
@@ -103,7 +103,7 @@ query ($id: ID!) {
 curl http://localhost:4000/graphql -H 'content-type: application/json' -d '{"query":"query($id: ID!) { job(id: $id) { id state step fraction pages position failure } }","variables":{"id":"9d2b6c1e-47a0-4c53-b1de-2f6a8e30c4d7"}}'
 ```
 
-While the job runs, the response looks like this:
+A response while the job runs:
 
 ```json
 {

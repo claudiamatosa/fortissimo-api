@@ -35,7 +35,7 @@ export const GUIDES = [
 type Section = 'home' | 'guide' | 'reference';
 
 /** A whole page. `up` is the way back to the first page: empty at the top, `../` in a folder. */
-function page(title: string, up: string, section: Section, body: string): string {
+function page(title: string, up: string, section: Section, body: string, guide?: string): string {
   const link = (href: string, text: string, current: boolean) =>
     `<a href="${up}${href}"${current ? ' aria-current="page"' : ''}>${text}</a>`;
   return `<!doctype html>
@@ -50,7 +50,7 @@ function page(title: string, up: string, section: Section, body: string): string
 <header>
 <nav aria-label="Pages">
 ${link('index.html', 'fortissimo-api', section === 'home')}
-${GUIDES.map((guide) => link(`guides/${guide.file}.html`, guide.title, false)).join('\n')}
+${GUIDES.map((entry) => link(`guides/${entry.file}.html`, entry.title, entry.file === guide)).join('\n')}
 ${link('reference.html', 'Reference', section === 'reference')}
 </nav>
 </header>
@@ -65,7 +65,7 @@ ${body}
 
 function home(): string {
   return `<h1>fortissimo-api</h1>
-<p>fortissimo-api is a GraphQL API that turns a recording or a PDF of sheet music into MusicXML. You run it yourself, on your own computer or on a server of a music school.</p>
+<p>fortissimo-api is a GraphQL API that turns a recording or a PDF of sheet music into MusicXML. You run it yourself, on your own computer or on a server at a music school.</p>
 <p>A recording becomes the melody as notation, the beats and a backing track without the voice. Sheet music, as PDFs, scans and photos, becomes one score with the title, the composer and the movements.</p>
 <h2>Guides</h2>
 <ul class="guides">
@@ -85,7 +85,7 @@ export function buildSite(out: string): void {
   writeFileSync(join(out, 'index.html'), page('fortissimo-api', '', 'home', home()));
   for (const { file, title } of GUIDES) {
     const body = createMarkdown().parse(readFileSync(join(here, 'guides', `${file}.md`), 'utf8')) as string;
-    writeFileSync(join(out, 'guides', `${file}.html`), page(`${title} - fortissimo-api`, '../', 'guide', body));
+    writeFileSync(join(out, 'guides', `${file}.html`), page(`${title} - fortissimo-api`, '../', 'guide', body, file));
   }
   const reference = `<h1>Reference</h1>
 <p>Generated from <code>schema.graphql</code>. The server listens at <code>/graphql</code>, and uploads go to <code>POST /files</code> (see <a href="guides/first-conversion.html">Your first conversion</a>).</p>

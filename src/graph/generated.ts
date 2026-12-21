@@ -23,7 +23,7 @@ export type BeatGrid = {
   bpm: Scalars['Float']['output'];
 };
 
-/** Why a job has the state `FAILED`. Only the reasons that can happen on a server are listed. */
+/** Why a job has the state `FAILED`. The reasons of fortissimo-core that can't happen on a server are not listed. */
 export type FailureReason =
   /** A model file for recordings could not be downloaded or did not match the fingerprint that was expected. */
   | 'DOWNLOAD'
@@ -37,7 +37,7 @@ export type FailureReason =
   | 'NO_MUSIC'
   /** A model file for reading sheet music could not be downloaded or did not match the fingerprint that was expected. */
   | 'READING_DOWNLOAD'
-  /** The sound of the file could not be decoded. */
+  /** Not returned by this server today: a file whose sound can't be decoded ends as `UNSUPPORTED`. It is listed because fortissimo-core has this reason. */
   | 'SOUND'
   /** A time signature that cannot be used was found. */
   | 'TIME_SIGNATURE'

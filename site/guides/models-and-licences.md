@@ -4,7 +4,7 @@ The server turns recordings and sheet music into MusicXML with models that other
 
 ## Credits
 
-homr-web requires that every application that uses it shows these two lines, for example on an About page. If you build an application on this server, show them in it as well:
+Under the homr app permission and the licence of the weights, these two lines go in every application that includes homr-web or the weights, for example on an About page. If you build an application that only calls this server, we ask you to show them there as well:
 
 > Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0
 
@@ -48,7 +48,7 @@ The recording models add up to 263,699,053 bytes (264 MB) and the sheet music mo
 
 fortissimo-api is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). The text is in the file `LICENSE` of the repository.
 
-If you run the server unchanged, for yourself or for other people, you need to do nothing more than keep the licence and the notices. If you change the server and other people use your changed version over a network, section 13 of the licence, "Remote Network Interaction", requires you to offer those people the source code of your changed version. Read section 13 in `LICENSE` and ask a lawyer if you are not sure what applies to you.
+If you run the server unchanged, the licence sets no conditions on that. If you give copies to other people, such as a built image, sections 4 to 6 apply: the licence and the source go with the copies. If you change the server and people use your changed version over a network, section 13 requires you to offer them the source code of your changed version, prominently and at no charge. This is a summary, not legal advice: the licence text decides, and it is in the file `LICENSE`.
 
 ### homr
 
@@ -60,7 +60,7 @@ The weights of the models (the six files above) are licensed under [CC BY-SA 4.0
 
 > homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0
 
-The page of the models on Hugging Face gives the same licence (`cc-by-sa-4.0`) and describes the files as unchanged copies of the models of homr. The authors of homr write how they read the licence (`LICENSE_WEIGHTS.md`):
+The page of the models on Hugging Face has the same licence (`cc-by-sa-4.0`), and the files there are marked as unchanged copies of the models of homr. The authors of homr write how they read the licence (`LICENSE_WEIGHTS.md`):
 
 > Shipping the unchanged weights inside an app doesn't make the app adapted material. The app may keep its own license.
 
@@ -68,21 +68,21 @@ The training data and the starting weights of homr are under separate terms. Rea
 
 ### Basic Pitch
 
-The code and the model of Basic Pitch are licensed under the Apache License 2.0, as given in the package `@spotify/basic-pitch` (`license` in `package.json`, and the file `LICENSE`). The copyright is held by Spotify AB, 2022.
+The code and the model of Basic Pitch are licensed under the Apache License 2.0, as given in the package `@spotify/basic-pitch` (`license` in `package.json`, and the file `LICENSE`). The file `README.md` of the package gives the copyright as Spotify AB, 2022.
 
 ### HTDemucs
 
-The page at the pinned address (`timcsy/demucs-web-onnx`) holds no model card and gives no licence for the model file. See the model page: https://huggingface.co/timcsy/demucs-web-onnx/tree/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d. The program that runs the model, the package `demucs-web` 1.0.2, is licensed under the MIT licence. The model is a conversion of HTDemucs of Meta, at https://github.com/facebookresearch/demucs.
+The page at the pinned address (`timcsy/demucs-web-onnx`) has no model card and no licence for the model file. See the model page: https://huggingface.co/timcsy/demucs-web-onnx/tree/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d. The program that runs the model, the package `demucs-web` 1.0.2, is licensed under the MIT licence. The model is a conversion of HTDemucs of Meta, at https://github.com/facebookresearch/demucs.
 
 ### Beat This!
 
-The licence of the converted model is MIT, as given on the page of the model (`openmirlab/beat-this-onnx`), with the copyright of the Institute of Computational Perception, JKU Linz, 2024. The page repeats this note of the original authors:
+The licence of the converted model is MIT, as given on the page of the model (`openmirlab/beat-this-onnx`), with the copyright of the Institute of Computational Perception, JKU Linz, 2024. This note of the original authors is quoted on the page:
 
 > Note that some of the training files are fully copyrighted or under limited Creative Commons licenses, and it is up to the user to assess whether this may impact their use case.
 
 ### Tesseract.js and the English data
 
-Tesseract.js 7.0.0 is licensed under the Apache License 2.0 (`license` in `package.json`, and the file `LICENSE.md`). The package `@tesseract.js-data/eng` 1.0.0, which holds the English data, gives the licence MIT in the file `package.json` and holds no other licence text. See the package page: https://github.com/naptha/tessdata.
+Tesseract.js 7.0.0 is licensed under the Apache License 2.0 (`license` in `package.json`, and the file `LICENSE.md`). The package `@tesseract.js-data/eng` 1.0.0, which holds the English data, has `MIT` as the licence in `package.json` and holds no other licence text. See the package page: https://github.com/naptha/tessdata.
 
 ### onnxruntime-node
 

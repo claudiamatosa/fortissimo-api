@@ -27,17 +27,20 @@ An upload is used by one job only. When the job ends, whether it is `DONE`, `FAI
 
 These are the statuses of `POST /files`, `GET /files/:id` and `POST /graphql`.
 
-| Status | Where            | Meaning and what to do                                                                                                                                                                                                                                 |
-| ------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `201`  | `POST /files`    | The file is stored. The body holds `id`, `name` and `bytes`. Use the `id` in a mutation.                                                                                                                                                               |
-| `400`  | `POST /files`    | The request is not `multipart/form-data`, the form has no field named `file`, the form is not valid, or the file could not be read. Send the file as `-F file=@name.pdf`.                                                                              |
-| `400`  | `POST /graphql`  | The request is not valid GraphQL (`GRAPHQL_PARSE_FAILED` or `GRAPHQL_VALIDATION_FAILED`), or it is blocked by the protection against forged requests of Apollo Server (`BAD_REQUEST`). Send a `POST` with the header `content-type: application/json`. |
-| `401`  | every route      | `API_KEY` is set, and the request has no header `Authorization: Bearer <key>`, or the key is wrong. The response carries `WWW-Authenticate: Bearer`.                                                                                                   |
-| `404`  | `GET /files/:id` | No file has the ID, the file is deleted, or the ID is that of an upload. Only the backing track of a finished job can be downloaded.                                                                                                                   |
-| `413`  | `POST /files`    | The file is larger than 200 MB. Split the sheet music into several files, or make the recording shorter.                                                                                                                                               |
-| `413`  | `POST /graphql`  | The body of the request is larger than 100 kB.                                                                                                                                                                                                         |
-| `429`  | `POST /files`    | 200 uploads are already waiting for a job. The response carries `Connection: close`. Wait for jobs to take them, or until `KEEP_MINUTES` has passed, and try again.                                                                                    |
-| `500`  | any route        | A fault of the server outside GraphQL. The body is `{"error":"Something went wrong."}`. Read the log with `docker compose logs api`.                                                                                                                   |
+| Status | Where                    | Meaning and what to do                                                                                                                                                                                                              |
+| ------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `201`  | `POST /files`            | The file is stored. The body holds `id`, `name` and `bytes`. Use the `id` in a mutation.                                                                                                                                            |
+| `400`  | `POST /files`            | The request is not `multipart/form-data`, the form has no field named `file`, the form is not valid, or the file could not be read. Send the file as `-F file=@name.pdf`.                                                           |
+| `400`  | `POST /graphql`          | The request is not valid GraphQL (`GRAPHQL_PARSE_FAILED` or `GRAPHQL_VALIDATION_FAILED`), or it is blocked by the CSRF protection of Apollo Server (`BAD_REQUEST`). Send a `POST` with the header `content-type: application/json`. |
+| `401`  | every route              | `API_KEY` is set, and the request has no header `Authorization: Bearer <key>`, or the key is wrong. The response carries `WWW-Authenticate: Bearer`.                                                                                |
+| `403`  | web socket at `/graphql` | The handshake of a web page whose origin is not in `ALLOWED_ORIGINS` and is not the host of the request. Add the origin to `ALLOWED_ORIGINS`. Programs that send no origin are not affected.                                        |
+| `404`  | `GET /files/:id`         | No file has the ID, the file is deleted, or the ID is that of an upload. Only the backing track of a finished job can be downloaded.                                                                                                |
+| `413`  | `POST /files`            | The file is larger than 200 MB. Split the sheet music into several files, or make the recording shorter.                                                                                                                            |
+| `413`  | `POST /graphql`          | The body of the request is larger than 100 kB.                                                                                                                                                                                      |
+| `429`  | `POST /files`            | 200 uploads are already waiting for a job. The response carries `Connection: close`. Wait for jobs to take them, or until `KEEP_MINUTES` has passed, and try again.                                                                 |
+| `500`  | any route                | A fault of the server outside GraphQL. The body is `{"error":"Something went wrong."}`. Read the log with `docker compose logs api`.                                                                                                |
+
+On the subscription socket, a key that is missing or wrong does not give a status: the connection is closed with the close code `4403` (`Forbidden`) of `graphql-ws`. A missing key is never a GraphQL error.
 
 A `4xx` status that these rows do not list comes from the web framework, for example for a body that is not JSON, and has the body `{"error":"The request cannot be read."}`.
 
@@ -45,14 +48,13 @@ A `4xx` status that these rows do not list comes from the web framework, for exa
 
 A wrong request is an entry in the `errors` list, and the `code` is in `extensions`. The `data` of the field is `null`. The server raises these codes:
 
-| Code              | When                                                                                                                                                                                                                        | What to do                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `FILE_NOT_FOUND`  | An ID in `file` or `files` belongs to no upload, the upload was deleted after `KEEP_MINUTES`, the ID appears twice in one list, the ID is that of a result such as a backing track, or the upload is used by a job already. | Upload the file again and use the new ID. Start one job for each upload.                |
-| `QUEUE_FULL`      | `MAX_QUEUE` jobs are already waiting.                                                                                                                                                                                       | Wait for a job to end and send the request again. The upload stays, so use the same ID. |
-| `TOO_MANY_FILES`  | `readSheetMusic` got more than 200 IDs.                                                                                                                                                                                     | Send at most 200 files or pages.                                                        |
-| `JOB_NOT_FOUND`   | `cancelJob` got an ID that no job has, or the job was deleted.                                                                                                                                                              | Check the ID. The query `job` does not raise this code: it returns `null`.              |
-| `BAD_USER_INPUT`  | `readSheetMusic` got an empty list of IDs, or a variable has the wrong type.                                                                                                                                                | Send at least one ID, of the type that the [reference](../reference.md) shows.          |
-| `UNAUTHENTICATED` | The code is never returned. A missing or wrong key is the HTTP status `401`, not a GraphQL error.                                                                                                                           | On the socket of a subscription, a key that is missing or wrong closes the connection.  |
+| Code             | When                                                                                                                                                                                                                        | What to do                                                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `FILE_NOT_FOUND` | An ID in `file` or `files` belongs to no upload, the upload was deleted after `KEEP_MINUTES`, the ID appears twice in one list, the ID is that of a result such as a backing track, or the upload is used by a job already. | Upload the file again and use the new ID. Start one job for each upload.                                                     |
+| `QUEUE_FULL`     | `MAX_QUEUE` jobs are already waiting.                                                                                                                                                                                       | Wait for a job to end and send the request again. The upload stays, so use the same ID.                                      |
+| `TOO_MANY_FILES` | `readSheetMusic` got more than 200 IDs.                                                                                                                                                                                     | Send at most 200 files or pages.                                                                                             |
+| `JOB_NOT_FOUND`  | `cancelJob` got an ID that no job has, or the job was deleted.                                                                                                                                                              | Check the ID. The query `job` does not raise this code: it returns `null`.                                                   |
+| `BAD_USER_INPUT` | `readSheetMusic` got an empty list of IDs, or a variable has the wrong type.                                                                                                                                                | Send at least one ID, of the type that the [reference](https://claudiamatosa.github.io/fortissimo-api/reference.html) shows. |
 
 Apollo Server adds other codes for requests that can't be run, such as `GRAPHQL_PARSE_FAILED` and `GRAPHQL_VALIDATION_FAILED` (status `400`), and `INTERNAL_SERVER_ERROR` for a fault of the server. Unless `NODE_ENV` is `production`, an error also holds a `stacktrace`.
 
@@ -62,7 +64,7 @@ A job with the state `FAILED` has one of these reasons in `failure`. A failed jo
 
 ### `UNSUPPORTED`
 
-A recording could not be read as sound. ffprobe or ffmpeg could not read the file, the file has no sound, the file is not in a format of sound that is known (MP3, WAV, FLAC, Ogg, AAC, MP4, M4A, 3GP, Matroska, WebM, AIFF, CAF, ASF or AMR), or decoding took more than two minutes. A playlist or a list of files, such as `.m3u`, is refused as `UNSUPPORTED` too, because the server reads only containers of sound.
+A recording could not be read as sound. ffprobe or ffmpeg could not read the file, the file has no sound, the file is not in a known sound format (MP3, WAV, FLAC, Ogg, AAC, MP4, M4A, 3GP, Matroska, WebM, AIFF, CAF, ASF or AMR), or decoding took more than two minutes. A playlist or a list of files, such as `.m3u`, is refused as `UNSUPPORTED` too, because the server reads only sound containers.
 
 Try: play the file in a player first. Then convert it, for example with `ffmpeg -i input.xyz output.wav`, and upload the result.
 
@@ -110,7 +112,7 @@ Try: cut the recording into parts of less than 10 minutes, for example with `ffm
 
 ### `SOUND`
 
-The value exists in the schema for a recording whose sound can't be decoded. The engines of this server end such a recording as `UNSUPPORTED`, and do not give `SOUND` for any job today, so you will not meet it. A program that reads `failure` should still handle it.
+Not returned by this server today: a file whose sound can't be decoded ends as `UNSUPPORTED`. The value is listed because fortissimo-core has this reason. A program that reads `failure` should still handle it.
 
 ### `READING_DOWNLOAD`
 

@@ -65,7 +65,7 @@ describe('renderReference', () => {
     expect(ids).toEqual(['Query', 'Thing', 'Colour', 'Either']);
   });
 
-  it('gives every field, argument, enum value and member with its description', () => {
+  it('gives every field, argument, enum value and member with the description', () => {
     const html = renderReference(SMALL);
 
     for (const text of ['Finds a thing.', 'The ID of the thing.', 'How many.', 'The name.', 'Like blood.', 'Either.']) {
@@ -75,7 +75,7 @@ describe('renderReference', () => {
     expect(html).toContain('<code>RED</code>');
   });
 
-  it('shows the type of a field as a link to its type, and a default value', () => {
+  it('shows the type of a field as a link to the section of the type, and a default value', () => {
     const html = renderReference(SMALL);
 
     expect(html).toContain('<a href="#type-Thing">Thing</a>');
@@ -94,7 +94,7 @@ describe('renderReference', () => {
     expect(renderReference(SMALL)).toContain('Deprecated: Use thing.');
   });
 
-  it('lists every type of schema.graphql with its description and every field of it', () => {
+  it('lists every type of schema.graphql with the description and every field of it', () => {
     const html = renderReference(schemaFile);
     const definitions = parse(schemaFile).definitions as unknown as {
       name: { value: string };

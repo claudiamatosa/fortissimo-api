@@ -345,7 +345,7 @@ export function createServer(config: Config, parts?: { run?: Run }): Promise<{ u
   - `POST /files`: `multipart/form-data` with one field `file`, read with `busboy`, limit 200 MB. Answers `201 { "id", "name", "bytes" }`, `413` over the limit, `400` without a file.
   - `GET /files/:id`: the stored file, `audio/wav` for a backing, `404` otherwise.
   - `POST /graphql`, `GET /graphql` (Sandbox when `config.sandbox`), and `graphql-ws` on the same path.
-  - With `apiKey`, every route needs `Authorization: Bearer <key>` (compared with `timingSafeEqual`), and the socket takes it from `connectionParams.authorization`. Without it: `401`, or a GraphQL error with `extensions.code: 'UNAUTHENTICATED'`.
+  - With `apiKey`, every route needs `Authorization: Bearer <key>` (compared with `timingSafeEqual`), and the socket takes it from `connectionParams.authorization`. Without it: `401`, and on the socket the connection is closed with the code 4403 of graphql-ws. There is no GraphQL error code for a missing key.
   - CORS only for `allowedOrigins`.
   - GraphQL error codes: `FILE_NOT_FOUND`, `QUEUE_FULL`, `TOO_MANY_FILES` (over 200), `JOB_NOT_FOUND` (for `cancelJob`).
   - `RecordingScore.musicXml(level)` calls `toMusicXml(makeScore(notes, beats, level), name, …)` of core, where `name` is the uploaded file name without the extension. `backingUrl` is `/files/<backingFile>`, relative.

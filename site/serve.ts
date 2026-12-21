@@ -13,13 +13,13 @@ const TYPES: Record<string, string> = {
 
 /** Builds the site again for every page that is asked for, so that a saved guide shows at once. */
 createServer(async (request, response) => {
-  const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
-  const file = normalize(path.endsWith('/') ? `${path}index.html` : path);
-  if (file.includes('..')) {
-    response.writeHead(400).end();
-    return;
-  }
   try {
+    const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    const file = normalize(path.endsWith('/') ? `${path}index.html` : path);
+    if (file.includes('..')) {
+      response.writeHead(400).end();
+      return;
+    }
     if (extname(file) === '.html') buildSite(out);
     const body = await readFile(join(out, file));
     response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body);

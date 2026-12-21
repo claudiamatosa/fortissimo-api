@@ -21,10 +21,14 @@
     "codegen": "graphql-codegen --config codegen.ts"
   },
   "dependencies": {
-    "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#c02fb0cf1b761d767d4a5071ff804535026c30ee"
+    "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#c02fb0cf1b761d767d4a5071ff804535026c30ee",
+    "graphql": "16.15.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@graphql-codegen/cli": "8.0.0",
+    "@graphql-codegen/typescript": "7.0.2",
+    "@graphql-codegen/typescript-resolvers": "7.0.1",
     "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

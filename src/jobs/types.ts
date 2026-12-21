@@ -23,6 +23,9 @@ export interface RecordingResult {
   backing: Uint8Array;
 }
 
+/** A recording result as stored: the backing is a file, named by its ID. */
+export type StoredRecordingResult = Omit<RecordingResult, 'backing'> & { backingFile: string };
+
 export type JobResult = SheetResult | RecordingResult;
 
 export interface Job {
@@ -34,6 +37,6 @@ export interface Job {
   pages?: number;
   failure?: FailureReason;
   /** The backing is stored as a file once the job is done. */
-  result?: SheetResult | (Omit<RecordingResult, 'backing'> & { backingFile: string });
+  result?: SheetResult | StoredRecordingResult;
   endedAt?: number;
 }

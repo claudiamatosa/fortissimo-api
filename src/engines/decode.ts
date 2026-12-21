@@ -99,7 +99,20 @@ function probe(path: string, signal: AbortSignal, timeLeft: TimeLeft): Promise<n
     '-show_entries',
     'stream=index:format=format_name,duration',
   ];
-  return new Promise((resolve, reject) => {
+  return new Promise<number | undefined>((resolveNow, rejectNow) => {
+    // When the signal aborts, the callback of execFile runs as soon as ffprobe is sent SIGKILL, before ffprobe has
+    // ended and been reaped. The promise settles on `close`, as in `stream`, so that no program is left when it settles.
+    let closed = false;
+    let outcome: (() => void) | undefined;
+    const later =
+      <T extends unknown[]>(end: (...args: T) => void) =>
+      (...args: T) => {
+        outcome = () => end(...args);
+        // A program that did not start has nothing to close.
+        if (closed || program.pid === undefined) outcome();
+      };
+    const resolve = later(resolveNow);
+    const reject = later(rejectNow);
     const program = execFile(
       ffprobe(),
       [...args, '-of', 'json'],
@@ -130,6 +143,10 @@ function probe(path: string, signal: AbortSignal, timeLeft: TimeLeft): Promise<n
         resolve(knownDuration(read.format?.duration));
       },
     );
+    program.once('close', () => {
+      closed = true;
+      outcome?.();
+    });
     track(program);
   });
 }

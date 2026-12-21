@@ -97,6 +97,8 @@ export function createQueue({ run, files, maxQueue, keepMinutes, maxJobMinutes, 
       jobs.delete(id);
       listeners.delete(id);
     }, keepMinutes * 60_000);
+    // As in the file store, the timer does not keep the process alive.
+    timer.unref();
     timers.add(timer);
   };
 

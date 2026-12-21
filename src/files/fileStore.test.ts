@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -151,6 +151,24 @@ describe('uploads that wait for a job', () => {
     expect(store.get(file.id)).toBeUndefined();
     for (let tries = 0; (await filesOnDisk()).length > 0 && tries < 100; tries++) await settle();
     expect(await filesOnDisk()).toEqual([]);
+  });
+
+  it('keeps the process running when an upload that expires can not be deleted', async () => {
+    const rejections: unknown[] = [];
+    const listen = (reason: unknown) => rejections.push(reason);
+    process.on('unhandledRejection', listen);
+    store = await openFileStore(dir, { keepMinutes: 5 });
+    await upload();
+    // The folder can't be written, as on a volume with the wrong owner: rm fails with EACCES.
+    await chmod(join(dir, 'files'), 0o500);
+    try {
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      for (let i = 0; i < 20; i++) await settle();
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', listen);
+      await chmod(join(dir, 'files'), 0o700);
+    }
   });
 
   it('keeps an upload that a job took, and does not count it as waiting any more', async () => {

@@ -75,8 +75,9 @@ export function fileRoutes(files: FileStore, fileBytes: number, uploadMs: number
 
     // A file that was stored but is not answered with 201 can't be used by anyone, so it is removed.
     const discard = () => {
+      // A file that can't be removed is gone at the next start; a rejection here would end the process.
       stored?.then(
-        (file) => files.remove([file.id]),
+        (file) => files.remove([file.id]).catch(() => {}),
         () => {},
       );
     };

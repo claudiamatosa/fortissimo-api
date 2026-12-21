@@ -158,8 +158,9 @@ export async function openFileStore(dir: string, options: StoreOptions = {}): Pr
       const file = issue(name, bytes, id);
       let timer: NodeJS.Timeout | undefined;
       if (options.keepMinutes !== undefined) {
-        // The timer does not keep the process alive.
-        timer = setTimeout(() => void remove([id]), options.keepMinutes * 60_000);
+        // The timer does not keep the process alive. A file that can't be removed is gone at the next start, which
+        // empties the folder: a rejection here would end the process.
+        timer = setTimeout(() => remove([id]).catch(() => {}), options.keepMinutes * 60_000);
         timer.unref();
       }
       waiting.set(id, timer);
@@ -168,7 +169,14 @@ export async function openFileStore(dir: string, options: StoreOptions = {}): Pr
 
     async addBytes(name, content) {
       const id = randomUUID();
-      await writeFile(join(folder, id), content);
+      const path = join(folder, id);
+      try {
+        await writeFile(path, content);
+      } catch (error) {
+        // A part written before the failure, such as on a full disk, is removed.
+        await rm(path, { force: true }).catch(() => {});
+        throw error;
+      }
       return issue(name, content.length, id, true);
     },
 

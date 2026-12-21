@@ -290,6 +290,25 @@ describe('queue', () => {
     expect(removed).toEqual(['id-a', 'backing-0']);
   });
 
+  it('does not keep the process alive with the timer that deletes an ended job', async () => {
+    const { queue, calls } = setup();
+    const unref = vi.fn();
+    const fake = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((...args: Parameters<typeof setTimeout>) => {
+      const timer = fake(...args);
+      timer.unref = () => {
+        unref();
+        return timer;
+      };
+      return timer;
+    }) as typeof setTimeout);
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.resolve(sheet);
+    await flush();
+    expect(queue.get(job.id)?.state).toBe('DONE');
+    expect(unref).toHaveBeenCalled();
+  });
+
   it('removes failed and cancelled jobs after keepMinutes too', async () => {
     const { queue, calls } = setup({ keepMinutes: 1 });
     const a = queue.add(recordingInput('a'));

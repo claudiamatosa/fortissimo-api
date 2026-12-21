@@ -77,11 +77,11 @@ export type JobState =
   | 'CANCELLED'
   /** The job finished, and `Job.result` holds the score. */
   | 'DONE'
-  /** The job could not finish, and The reason is in `Job.failure`. */
+  /** The job could not finish. `Job.failure` holds the reason. */
   | 'FAILED'
-  /** The job is waiting in line. The place in line is in `Job.position`. */
+  /** The job is waiting in line. `Job.position` shows the place in line. */
   | 'QUEUED'
-  /** The job is being worked on. How far it is shown in `Job.step` and `Job.fraction`. */
+  /** The job is being worked on. `Job.step` and `Job.fraction` show how far the job has got. */
   | 'RUNNING';
 
 /** A key signature. */
@@ -99,7 +99,7 @@ export type Level =
   | 'BEGINNER'
   /** The fullest score. The highest note is MIDI 96, and the rhythm is the finest. */
   | 'EXPERT'
-  /** A score with a highest note of MIDI 88, and a finer rhythm than `BEGINNER`. */
+  /** The highest note is MIDI 88, and the rhythm is finer than in `BEGINNER`. */
   | 'INTERMEDIATE';
 
 /** The limits of the server and how long things are kept. */
@@ -242,7 +242,7 @@ export type Step =
 /** The operations that send a message each time something changes. They are served over the `graphql-ws` protocol. */
 export type Subscription = {
   __typename?: 'Subscription';
-  /** Sends the job each time the state, the step, the fraction, the pages or the place in line changes, and once more when it ends. A client that does not use subscriptions can ask for `job` again and again instead. */
+  /** Sends the job each time the state, the step, the fraction, the pages or the place in line changes, and once more when it ends. A client that does not use subscriptions can ask for `job` again and again instead of subscribing. */
   jobUpdated: Job;
 };
 

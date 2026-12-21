@@ -54,9 +54,10 @@ Memory, measured in the container on Linux (arm64) with `MALLOC_MMAP_THRESHOLD_=
 | Job                      | Peak          | After the job                            |
 | ------------------------ | ------------- | ---------------------------------------- |
 | Recording of two minutes | 2.6 to 2.8 GB | 150 to 235 MB, also after three in a row |
+| Recording of 9 minutes 50 seconds, the longest that the server accepts | 3.5 GB | 300 MB (after a sheet music job that followed it) |
 | Sheet music of two pages | 1.2 GB        | 100 to 370 MB                            |
 
-A recording of two minutes took 141 seconds and two pages of sheet music 50 seconds, once the models were in the volume. The limit `mem_limit: 4g` leaves a margin of about 1.2 GB over the peak of a recording of two minutes, and a longer recording needs more.
+A recording of two minutes took 141 seconds, a recording of 9 minutes 50 seconds 754 seconds and two pages of sheet music 50 seconds, once the models were in the volume. The limit `mem_limit: 4g` leaves about 0.5 GB over the peak of the longest recording, so do not lower it. Jobs run one at a time: a job that is sent while another runs waits as `QUEUED`. A recording longer than 10 minutes is refused as `TOO_LONG` after 2 seconds, with no extra memory.
 
 ## Memory
 

@@ -143,6 +143,11 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   app.use(requireKey(config.apiKey));
   app.use(fileRoutes(files, fileBytes, uploadMs));
   app.use('/graphql', express.json({ limit: '100kb' }), expressMiddleware(apollo));
+  // A route that does not exist responds at once. The 404 of Express waits for the whole body first, and then fails
+  // with an uncaught exception when the time limit of arrival.ts has already responded.
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'There is no such route.' });
+  });
   app.use(answerError);
 
   await new Promise<void>((resolve, reject) => {

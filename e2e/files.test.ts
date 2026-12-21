@@ -488,8 +488,8 @@ describe('the time that a request may take to arrive', () => {
     const at = await Promise.race([closed, pause(5000).then(() => 0)]);
     socket.destroy();
 
-    // Express waits for the body before it sends 404, so the time limit ends the request first.
-    expect(answer()).toMatch(/^HTTP\/1\.1 (404|408)/);
+    expect(answer()).toMatch(/^HTTP\/1\.1 404/);
+    expect(answer()).toMatch(/connection: close/i);
     expect(at).toBeGreaterThan(0);
   });
 

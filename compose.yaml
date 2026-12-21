@@ -35,10 +35,11 @@ services:
     tmpfs:
       # Nothing was written here during a recording of 10 minutes or a sheet music job (du showed 0 MB), so it is small.
       - /tmp:size=64m,uid=1000,gid=1000
-    # A recording of 10 minutes peaks at 3.5 GiB. When the process goes over the limit, the container is stopped and
-    # the running and waiting jobs are lost.
-    mem_limit: 4g
-    memswap_limit: 4g
+    # 6g is 6 GiB. A recording of 10 minutes peaks at 3.5 GiB, which leaves about 2.5 GiB. The host needs at least
+    # 8 GiB of memory. When the process goes over the limit, the container is stopped and the running and waiting jobs
+    # are lost.
+    mem_limit: 6g
+    memswap_limit: 6g
     init: true
     restart: unless-stopped
     read_only: true

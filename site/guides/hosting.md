@@ -5,7 +5,7 @@ With this guide you go from nothing to a running server, and then through the se
 ## What you need
 
 - Docker 25 or later, with Docker Compose. Older versions fail to build the image, because the health check uses the flags `--start-period` and `--start-interval`.
-- At least 4 GiB of memory for the container. A recording of 9 minutes 50 seconds, the longest measured, peaks at 3.52 GiB. See [Memory](#memory).
+- At least 6 GiB of memory for the container, on a host with at least 8 GiB. A recording of 9 minutes 50 seconds, the longest measured, peaks at 3.52 GiB. See [Memory](#memory).
 - Disk for the models (about 438 MB, once) and for the uploads and results. See [Disk](#disk).
 - An internet connection for the first job of each kind, which downloads the models. After that the server contacts nothing. See [What the server contacts](#what-the-server-contacts).
 
@@ -79,7 +79,7 @@ The figures below were measured in the container on Linux (arm64), as `docker st
 | Sheet music of two pages, alone                          | 1.2 GiB        | 101 to 369 MiB                                     |
 | Sheet music of two pages, right after the long recording | 1.8 GiB        | 299 MiB                                            |
 
-`compose.yaml` sets `mem_limit: 4g` and `memswap_limit: 4g`, so that swap on the host does not hide the limit. Only the process counts toward the limit. With the default of 4 GiB, the longest recording leaves about 0.48 GiB. Do not lower the limit.
+`compose.yaml` sets `mem_limit: 6g` and `memswap_limit: 6g`, so that swap on the host does not hide the limit. Only the process counts toward the limit. Compose reads `6g` as 6 GiB, and the longest recording leaves about 2.48 GiB of it. The host needs at least 8 GiB of memory, so that there is room for the system and for Docker beside the container. Do not lower the limit.
 
 A container that goes over the limit is stopped, and the running job and the waiting jobs are lost. The server starts again (`restart: unless-stopped`), and the people who sent those jobs find them gone: asking for a job that no longer exists returns `null`.
 

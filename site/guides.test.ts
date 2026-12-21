@@ -80,7 +80,29 @@ describe('hosting.md', () => {
 
     expect(figures.length).toBeGreaterThanOrEqual(4);
     for (const figure of figures) expect(hosting, figure).toContain(figure);
-    expect(hosting).toContain('0.48 GiB');
+  });
+
+  it('gives the memory limit of compose.yaml, in GiB as Compose reads it, and the room left by the longest recording', () => {
+    const compose = read('compose.yaml');
+    const limit = /^\s+mem_limit: (\d+)g$/m.exec(compose)?.[1];
+    const swap = /^\s+memswap_limit: (\d+)g$/m.exec(compose)?.[1];
+    // The peak of the longest recording, from the memory table of the README.
+    const peak = /^\| Recording of 9 minutes 50 seconds.*?\| (\d+\.\d+) GiB/m.exec(read('README.md'))?.[1];
+
+    expect(limit).toBeDefined();
+    expect(swap).toBe(limit);
+    expect(peak).toBeDefined();
+    const room = `${(Number(limit) - Number(peak)).toFixed(2)} GiB`;
+    for (const [name, text] of [
+      ['hosting.md', hosting],
+      ['README.md', read('README.md')],
+    ]) {
+      expect(text, name).toContain(`\`mem_limit: ${limit}g\``);
+      expect(text, name).toContain(`\`memswap_limit: ${limit}g\``);
+      expect(text, name).toContain(room);
+    }
+    expect(hosting).toContain(`At least ${limit} GiB of memory for the container`);
+    expect(limits).toContain(`the ${limit} GiB of memory`);
   });
 });
 

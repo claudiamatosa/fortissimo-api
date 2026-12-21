@@ -144,7 +144,7 @@ enum Step {
 }
 
 """
-Why a job has the state `FAILED`. The reasons of fortissimo-core that can't happen on a server are not listed.
+Why a job has the state `FAILED`. Some reasons of fortissimo-core are not listed, because a server can't have them.
 """
 enum FailureReason {
   """

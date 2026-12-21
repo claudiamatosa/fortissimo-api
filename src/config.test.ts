@@ -43,6 +43,22 @@ describe('readConfig', () => {
     });
   });
 
+  // docker compose passes a variable that is not set as an empty string, which must give the default.
+  it.each([
+    ['KEEP_MINUTES', 'keepMinutes', 60],
+    ['MAX_QUEUE', 'maxQueue', 10],
+    ['ENGINE', 'engine', 'real'],
+  ])('an empty %s gives the default', (name, field, expected) => {
+    expect(readConfig({ [name]: '' })).toMatchObject({ [field]: expected });
+  });
+
+  it('an empty API_KEY gives no key and an empty ALLOWED_ORIGINS gives no origins', () => {
+    const config = readConfig({ API_KEY: '', ALLOWED_ORIGINS: '' });
+
+    expect(config.apiKey).toBeUndefined();
+    expect(config.allowedOrigins).toEqual([]);
+  });
+
   it.each([
     ['PORT', 'abc'],
     ['KEEP_MINUTES', '0'],

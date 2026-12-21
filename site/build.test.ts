@@ -3,6 +3,9 @@ import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSite, GUIDES } from './build.ts';
 
+/** CSS that asks another site for something, also with no protocol. */
+const OTHER_SITE_CSS = /url\(\s*['"]?(?:https?:)?\/\//i;
+
 const scratch = join(import.meta.dirname, '../.tmp');
 let out = '';
 
@@ -71,18 +74,16 @@ describe('buildSite', () => {
   });
 
   it('finds a request to another site in CSS, also when it has no protocol', () => {
-    const request = /url\(\s*['"]?(?:https?:)?\/\//i;
-
-    expect(request.test('a{background:url(//host/x.png)}')).toBe(true);
-    expect(request.test('a{background:url("https://host/x.png")}')).toBe(true);
-    expect(request.test('a{background:url(x.png)}')).toBe(false);
+    expect(OTHER_SITE_CSS.test('a{background:url(//host/x.png)}')).toBe(true);
+    expect(OTHER_SITE_CSS.test('a{background:url("https://host/x.png")}')).toBe(true);
+    expect(OTHER_SITE_CSS.test('a{background:url(x.png)}')).toBe(false);
   });
 
   it('loads nothing from another site: the only addresses are links that a person clicks', () => {
     for (const page of files(out)) {
       const text = readFileSync(page, 'utf8');
       expect(text, page).not.toMatch(/<(?:script|img|iframe|source|video|audio)\b/i);
-      expect(text, page).not.toMatch(/url\(\s*['"]?(?:https?:)?\/\//i);
+      expect(text, page).not.toMatch(OTHER_SITE_CSS);
       expect(text, page).not.toMatch(/@import/i);
       for (const [tag] of text.matchAll(/<[a-z]+\b[^>]*\bhttps?:\/\/[^>]*>/gi)) expect(tag, page).toMatch(/^<a\b/);
     }

@@ -23,7 +23,7 @@ export type BeatGrid = {
   bpm: Scalars['Float']['output'];
 };
 
-/** Why a job has the state `FAILED`. The reasons of fortissimo-core that can't happen on a server are not listed. */
+/** Why a job has the state `FAILED`. Some reasons of fortissimo-core are not listed, because a server can't have them. */
 export type FailureReason =
   /** A model file for recordings could not be downloaded or did not match the fingerprint that was expected. */
   | 'DOWNLOAD'

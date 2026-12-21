@@ -48,7 +48,7 @@ The recording models add up to 263,699,053 bytes (264 MB) and the sheet music mo
 
 fortissimo-api is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). The text is in the file `LICENSE` of the repository.
 
-If you run the server unchanged, the licence sets no conditions on that. If you give copies to other people, such as a built image, sections 4 to 6 apply: the licence and the source go with the copies. If you change the server and people use your changed version over a network, section 13 requires you to offer them the source code of your changed version, prominently and at no charge. This is a summary, not legal advice: the licence text decides, and it is in the file `LICENSE`.
+If you run the server unchanged, no condition of the licence applies to that. If you give copies to other people, such as a built image, sections 4 to 6 apply: the licence and the source go with the copies. If you change the server and people use your changed version over a network, section 13 requires you to offer them the source code of your changed version, prominently and at no charge. This is a summary, not legal advice: the licence text decides, and it is in the file `LICENSE`.
 
 ### homr
 
@@ -68,7 +68,7 @@ The training data and the starting weights of homr are under separate terms. Rea
 
 ### Basic Pitch
 
-The code and the model of Basic Pitch are licensed under the Apache License 2.0, as given in the package `@spotify/basic-pitch` (`license` in `package.json`, and the file `LICENSE`). The file `README.md` of the package gives the copyright as Spotify AB, 2022.
+The code and the model of Basic Pitch are licensed under the Apache License 2.0, as given in the package `@spotify/basic-pitch` (`license` in `package.json`, and the file `LICENSE`). In the file `README.md` of the package, the copyright is Spotify AB, 2022.
 
 ### HTDemucs
 

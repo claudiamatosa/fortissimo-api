@@ -104,8 +104,9 @@ describe('with an API key', () => {
   it('the socket refuses without the key and works with it', async () => {
     const { url } = await startServer({ apiKey: KEY });
 
-    await expect(subscribe(url)).rejects.toBeDefined();
-    await expect(subscribe(url, 'Bearer a-wrong-secret-key')).rejects.toBeDefined();
+    // 4403 is the close code Forbidden of graphql-ws, which the guide states.
+    await expect(subscribe(url)).rejects.toMatchObject({ code: 4403 });
+    await expect(subscribe(url, 'Bearer a-wrong-secret-key')).rejects.toMatchObject({ code: 4403 });
     await expect(subscribe(url, `Bearer ${KEY}`)).resolves.toBeUndefined();
   });
 });

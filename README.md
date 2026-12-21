@@ -37,12 +37,7 @@ The health check runs every 2 seconds during the first 20 seconds (`--start-peri
 
 The first job of each kind downloads the models of that kind into the volume `fortissimo-api_models`: 438 MB in all (264 MB for recordings and 175 MB for sheet music), which added about 37 seconds to the first recording job and 31 seconds to the first sheet music job on the machine where this was measured. This is the only time the container contacts the network. Later starts download nothing.
 
-Set these in the environment of the host, or in a `.env` file beside `compose.yaml`:
-
-| Variable          | Use                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `API_KEY`         | Requests must carry `Authorization: Bearer <key>`. Without it the server is open. Set one before opening the port to a network. |
-| `ALLOWED_ORIGINS` | Origins that may call the API from a browser, separated by commas.                                                              |
+Set `API_KEY`, `ALLOWED_ORIGINS`, `KEEP_MINUTES`, `MAX_QUEUE` and `ENGINE` in the environment of the host, or in a `.env` file beside `compose.yaml`. The Settings section of the guide [Host it yourself](site/guides/hosting.md#settings) lists them with the defaults. Set an `API_KEY` before opening the port to a network: without one the server is open.
 
 `compose.yaml` publishes the port on `127.0.0.1` only. To open it to a network, change it to `"4000:4000"`.
 

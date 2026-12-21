@@ -1,0 +1,125 @@
+import { Worker } from 'node:worker_threads';
+import {
+  EngineError,
+  type FailureReason,
+  SHEET_STEPS,
+  STEPS,
+  type Step,
+} from '@claudiamatosa/fortissimo-core/engine/types';
+import type { BeatGrid, Movement, SungNote } from '@claudiamatosa/fortissimo-core/score/types';
+import type { EngineUpdate } from '../engines/types.ts';
+import type { Run } from './queue.ts';
+import type { JobInput, JobResult } from './types.ts';
+
+/** What the thread starts with. */
+export interface WorkerData {
+  engine: 'real' | 'stand-in';
+  modelsDir: string;
+  input: JobInput;
+}
+
+/** What the thread sends. An error crosses as its reason, because a class does not cross a thread. */
+export type FromWorker =
+  | { type: 'update'; update: EngineUpdate }
+  | { type: 'result'; result: JobResult }
+  | { type: 'error'; reason: FailureReason };
+
+/** Every reason, so that the compiler says when one is added. */
+const REASONS = {
+  unsupported: true,
+  download: true,
+  'no-melody': true,
+  'no-music': true,
+  'time-signature': true,
+  'no-beat': true,
+  unreadable: true,
+  'too-long': true,
+  'not-practice': true,
+  'newer-practice': true,
+  sound: true,
+  'reading-download': true,
+  'too-large': true,
+  closed: true,
+  failed: true,
+} satisfies Record<FailureReason, true>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isOptionalString = (value: unknown) => value === undefined || typeof value === 'string';
+
+/** Built, this file is runInThread.js beside worker.js. Run from the sources, as tests may, both end in .ts. */
+const workerFile = () => new URL(import.meta.url.endsWith('.ts') ? './worker.ts' : './worker.js', import.meta.url);
+
+const isStep = (value: unknown): value is Step => [...STEPS, ...SHEET_STEPS].includes(value as Step);
+
+function readUpdate(value: unknown): EngineUpdate | undefined {
+  if (!isRecord(value) || !isStep(value.step)) return undefined;
+  const { step, fraction, pages } = value;
+  if (typeof fraction !== 'number' || !Number.isFinite(fraction)) return undefined;
+  if (pages === undefined) return { step, fraction };
+  if (typeof pages !== 'number' || !Number.isInteger(pages)) return undefined;
+  return { step, fraction, pages };
+}
+
+/** Copies only what a result of the kind of the input should hold, or gives undefined. */
+function readResult(value: unknown, input: JobInput): JobResult | undefined {
+  if (!isRecord(value) || value.kind !== input.kind) return undefined;
+  if (value.kind === 'sheet') {
+    const { musicXml, title, composer, movements, hardToRead } = value;
+    if (typeof musicXml !== 'string' || !Array.isArray(movements) || typeof hardToRead !== 'boolean') return undefined;
+    if (!isOptionalString(title) || !isOptionalString(composer)) return undefined;
+    return {
+      kind: 'sheet',
+      musicXml,
+      movements: movements as Movement[],
+      hardToRead,
+      ...(title === undefined ? {} : { title: title as string }),
+      ...(composer === undefined ? {} : { composer: composer as string }),
+    };
+  }
+  const { notes, beats, backing } = value;
+  if (!Array.isArray(notes) || !isRecord(beats) || !Array.isArray(beats.beats)) return undefined;
+  if (typeof beats.beatsPerBar !== 'number' || typeof beats.bpm !== 'number') return undefined;
+  if (!(backing instanceof Uint8Array)) return undefined;
+  const grid: BeatGrid = { beats: beats.beats as number[], beatsPerBar: beats.beatsPerBar, bpm: beats.bpm };
+  return { kind: 'recording', notes: notes as SungNote[], beats: grid, backing };
+}
+
+/** Runs each job in a thread of its own, and ends the thread with the job, which is what frees the models. */
+export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run {
+  return (input, onUpdate, signal) =>
+    new Promise<JobResult>((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason);
+      const data: WorkerData = { engine, modelsDir, input };
+      const worker = new Worker(workerFile(), { workerData: data });
+      let ended = false;
+
+      const finish = (settle: () => void) => {
+        if (ended) return;
+        ended = true;
+        signal.removeEventListener('abort', onAbort);
+        // The job ends once the thread has, so that the next one never meets two sets of models.
+        worker.terminate().then(settle, settle);
+      };
+      const fail = (reason: FailureReason) => finish(() => reject(new EngineError(reason)));
+      const onAbort = () => finish(() => reject(signal.reason));
+      signal.addEventListener('abort', onAbort, { once: true });
+
+      worker.on('message', (message: unknown) => {
+        if (ended || !isRecord(message)) return;
+        if (message.type === 'update') {
+          const update = readUpdate(message.update);
+          if (update) onUpdate(update);
+        } else if (message.type === 'result') {
+          const result = readResult(message.result, input);
+          if (result) finish(() => resolve(result));
+          else fail('failed');
+        } else if (message.type === 'error') {
+          const reason = message.reason;
+          fail(typeof reason === 'string' && Object.hasOwn(REASONS, reason) ? (reason as FailureReason) : 'failed');
+        }
+      });
+      worker.on('messageerror', () => fail('failed'));
+      worker.on('error', () => fail('failed'));
+      worker.on('exit', () => fail('failed'));
+    });
+}

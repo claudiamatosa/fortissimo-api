@@ -1,0 +1,157 @@
+import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
+import { describe, expect, it } from 'vitest';
+import type { EngineUpdate } from '../engines/types.ts';
+import type { FileStore, StoredFile } from '../files/fileStore.ts';
+import { createQueue } from './queue.ts';
+import { runInThread } from './runInThread.ts';
+import type { JobInput } from './types.ts';
+
+const file = (name: string): StoredFile => ({ id: name, name, bytes: 1, path: `/nowhere/${name}` });
+const recording = (name: string): JobInput => ({ kind: 'recording', file: file(name) });
+const sheet = (name: string): JobInput => ({ kind: 'sheet', files: [file(name)] });
+const never = new AbortController().signal;
+const ignore = () => {};
+
+/** Node has no counter of threads. Each one shows as a message port among the active resources. */
+const threads = () => process.getActiveResourcesInfo().filter((name) => name === 'MessagePort').length;
+
+const run = runInThread('stand-in', '/nowhere');
+
+describe('runInThread', () => {
+  it('resolves with the result of the engine, passes updates on and ends the thread', async () => {
+    const before = threads();
+    const updates: EngineUpdate[] = [];
+    const result = await run(recording('song.mp3'), (u) => updates.push(u), never);
+    expect(result.kind).toBe('recording');
+    if (result.kind !== 'recording') return;
+    expect(result.notes).toHaveLength(16);
+    expect(result.backing).toBeInstanceOf(Uint8Array);
+    expect(String.fromCharCode(...result.backing.slice(0, 4))).toBe('RIFF');
+    expect(updates).toHaveLength(8);
+    expect(updates[0]).toEqual({ step: 'tools', fraction: 0 });
+    expect(threads()).toBe(before);
+  });
+
+  it('gives a backing that is a whole buffer of its own', async () => {
+    const result = await run(recording('song.mp3'), ignore, never);
+    if (result.kind !== 'recording') throw new Error('Expected a recording.');
+    expect(result.backing.byteOffset).toBe(0);
+    expect(result.backing.byteLength).toBe(result.backing.buffer.byteLength);
+  });
+
+  it('resolves a sheet with its pages in the updates', async () => {
+    const updates: EngineUpdate[] = [];
+    const result = await run(sheet('score.pdf'), (u) => updates.push(u), never);
+    expect(result).toMatchObject({ kind: 'sheet', title: 'Stand-in piece', hardToRead: false });
+    expect(updates.at(-1)).toEqual({ step: 'writing', fraction: 1, pages: 2 });
+  });
+
+  it('rejects with the reason of an EngineError', async () => {
+    const before = threads();
+    const error = await run(recording('fail-no-melody.mp3'), ignore, never).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(EngineError);
+    expect(error).toMatchObject({ reason: 'no-melody' });
+    expect(threads()).toBe(before);
+  });
+
+  it('rejects as "failed" when the thread exits without a result, and ends it', async () => {
+    const before = threads();
+    const error = await run(recording('crash.mp3'), ignore, never).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(EngineError);
+    expect(error).toMatchObject({ reason: 'failed' });
+    expect(threads()).toBe(before);
+  });
+
+  it('rejects at once when the signal is aborted already, without starting a thread', async () => {
+    const before = threads();
+    const controller = new AbortController();
+    controller.abort(new Error('stop'));
+    await expect(run(recording('slow.mp3'), ignore, controller.signal)).rejects.toThrow('stop');
+    expect(threads()).toBe(before);
+  });
+
+  it('ends a job that is aborted within a second, and its thread', async () => {
+    const before = threads();
+    const controller = new AbortController();
+    const started = Date.now();
+    const pending = run(recording('slow.mp3'), ignore, controller.signal);
+    const caught = pending.catch((e: unknown) => e);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(threads()).toBe(before + 1);
+    controller.abort(new Error('cancelled'));
+    expect(await caught).toMatchObject({ message: 'cancelled' });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(threads()).toBe(before);
+  });
+
+  it('starts the real engines only for the real engine, and a missing one fails the job', async () => {
+    // The files of the real engines are made by later parts of the plan; without them the job fails and nothing else does.
+    const real = runInThread('real', '/nowhere');
+    const before = threads();
+    const error = await real(recording('song.mp3'), ignore, never).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(EngineError);
+    expect(error).toMatchObject({ reason: 'failed' });
+    expect(threads()).toBe(before);
+  });
+
+  describe('in a queue', () => {
+    const fakeFiles = () => {
+      const removed: string[] = [];
+      const files = {
+        add: async () => file('x'),
+        addBytes: async (name: string, bytes: Uint8Array) => ({ id: 'backing', name, bytes: bytes.length, path: '/x' }),
+        get: () => undefined,
+        remove: async (ids: string[]) => {
+          removed.push(...ids);
+        },
+      } satisfies FileStore;
+      return { files, removed };
+    };
+    const until = async (done: () => boolean) => {
+      const limit = Date.now() + 5000;
+      while (!done() && Date.now() < limit) await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(done()).toBe(true);
+    };
+
+    it('fails a job whose thread dies, and goes on with the next job', async () => {
+      const before = threads();
+      const { files, removed } = fakeFiles();
+      const queue = createQueue({ run, files, maxQueue: 3, keepMinutes: 10 });
+      const crashed = queue.add(recording('crash.mp3'));
+      const next = queue.add(recording('song.mp3'));
+      await until(() => queue.get(next.id)?.state === 'DONE');
+      expect(queue.get(crashed.id)).toMatchObject({ state: 'FAILED', failure: 'failed' });
+      expect(removed).toContain('crash.mp3');
+      expect(removed).toContain('song.mp3');
+      expect(threads()).toBe(before);
+      await queue.close();
+    });
+
+    it('ends the thread of a job that is cancelled, removes its uploads and starts the next job', async () => {
+      const before = threads();
+      const { files, removed } = fakeFiles();
+      const queue = createQueue({ run, files, maxQueue: 3, keepMinutes: 10 });
+      const slow = queue.add(recording('slow.mp3'));
+      const next = queue.add(recording('song.mp3'));
+      await until(() => threads() === before + 1);
+      expect(queue.cancel(slow.id)?.state).toBe('CANCELLED');
+      expect(removed).toEqual(['slow.mp3']);
+      await until(() => queue.get(next.id)?.state === 'DONE');
+      expect(queue.get(slow.id)?.state).toBe('CANCELLED');
+      expect(threads()).toBe(before);
+      await queue.close();
+    });
+
+    it('leaves no thread behind when it is closed while a job runs', async () => {
+      const before = threads();
+      const { files } = fakeFiles();
+      const queue = createQueue({ run, files, maxQueue: 3, keepMinutes: 10 });
+      const slow = queue.add(recording('slow.mp3'));
+      queue.add(recording('song.mp3'));
+      await until(() => threads() === before + 1);
+      await queue.close();
+      expect(threads()).toBe(before);
+      expect(queue.get(slow.id)?.state).toBe('CANCELLED');
+    });
+  });
+});

@@ -1,0 +1,401 @@
+import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EngineUpdate } from '../engines/types.ts';
+import type { FileStore, StoredFile } from '../files/fileStore.ts';
+import { createQueue, QueueFull, type Run } from './queue.ts';
+import type { Job, JobInput, JobResult, RecordingResult, SheetResult } from './types.ts';
+
+const file = (name: string): StoredFile => ({ id: `id-${name}`, name, bytes: 1, path: `/nowhere/${name}` });
+const recordingInput = (name: string): JobInput => ({ kind: 'recording', file: file(name) });
+
+const sheet: SheetResult = { kind: 'sheet', musicXml: '<x/>', movements: [{ measure: 0 }], hardToRead: false };
+const recording: RecordingResult = {
+  kind: 'recording',
+  notes: [{ start: 0, end: 1, midi: 60 }],
+  beats: { beats: [0, 0.5], beatsPerBar: 4, bpm: 120 },
+  backing: new Uint8Array([1, 2, 3]),
+};
+
+interface Call {
+  input: JobInput;
+  onUpdate: (u: EngineUpdate) => void;
+  signal: AbortSignal;
+  resolve: (r: JobResult) => void;
+  reject: (e: unknown) => void;
+}
+
+/** A run whose jobs end when the test says so. A job that is aborted rejects, as a real run does. */
+function fakeRun() {
+  const calls: Call[] = [];
+  const run: Run = (input, onUpdate, signal) =>
+    new Promise<JobResult>((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason ?? new Error('aborted')), { once: true });
+      calls.push({ input, onUpdate, signal, resolve, reject });
+    });
+  return { run, calls };
+}
+
+function fakeFiles() {
+  const removed: string[] = [];
+  const added: string[] = [];
+  const files: FileStore = {
+    add: vi.fn(),
+    addBytes: vi.fn(async (name: string) => {
+      const stored = { id: `backing-${added.length}`, name, bytes: 3, path: '/nowhere/backing' };
+      added.push(stored.id);
+      return stored;
+    }),
+    get: vi.fn(),
+    remove: vi.fn(async (ids: string[]) => {
+      removed.push(...ids);
+    }),
+  };
+  return { files, removed, added };
+}
+
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+describe('queue', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function setup(options: { maxQueue?: number; keepMinutes?: number } = {}) {
+    const { run, calls } = fakeRun();
+    const store = fakeFiles();
+    const queue = createQueue({ run, files: store.files, maxQueue: 5, keepMinutes: 10, ...options });
+    return { queue, calls, ...store };
+  }
+
+  it('runs the first job at once and queues the second at position 1', () => {
+    const { queue, calls } = setup();
+    const first = queue.add(recordingInput('a'));
+    const second = queue.add(recordingInput('b'));
+    expect(first.state).toBe('RUNNING');
+    expect(second.state).toBe('QUEUED');
+    expect(queue.position(first.id)).toBeUndefined();
+    expect(queue.position(second.id)).toBe(1);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('numbers waiting jobs from 1 and moves them up when a job ends', async () => {
+    const { queue, calls } = setup();
+    queue.add(recordingInput('a'));
+    const b = queue.add(recordingInput('b'));
+    const c = queue.add(recordingInput('c'));
+    expect([queue.position(b.id), queue.position(c.id)]).toEqual([1, 2]);
+    calls[0]?.resolve(sheet);
+    await flush();
+    expect(queue.get(b.id)?.state).toBe('RUNNING');
+    expect(queue.position(c.id)).toBe(1);
+  });
+
+  it('shows updates of step, fraction and pages', () => {
+    const { queue, calls } = setup();
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.onUpdate({ step: 'notes', fraction: 0.5 });
+    expect(queue.get(job.id)).toMatchObject({ step: 'notes', fraction: 0.5 });
+    calls[0]?.onUpdate({ step: 'reading', fraction: 0.25, pages: 3 });
+    expect(queue.get(job.id)).toMatchObject({ step: 'reading', fraction: 0.25, pages: 3 });
+  });
+
+  it('ends a sheet job as DONE with the result, and removes the uploads at once', async () => {
+    const { queue, calls, removed } = setup();
+    const job = queue.add({ kind: 'sheet', files: [file('p1'), file('p2')] });
+    calls[0]?.resolve(sheet);
+    await flush();
+    expect(queue.get(job.id)).toMatchObject({ state: 'DONE', result: sheet });
+    expect(queue.get(job.id)?.endedAt).toBeTypeOf('number');
+    expect(removed).toEqual(['id-p1', 'id-p2']);
+  });
+
+  it('stores the backing of a recording as a file', async () => {
+    const { queue, calls, files, removed } = setup();
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.resolve(recording);
+    await flush();
+    expect(files.addBytes).toHaveBeenCalledWith('backing.wav', recording.backing);
+    expect(queue.get(job.id)).toMatchObject({
+      state: 'DONE',
+      result: { kind: 'recording', notes: recording.notes, beats: recording.beats, backingFile: 'backing-0' },
+    });
+    expect(queue.get(job.id)?.result).not.toHaveProperty('backing');
+    expect(removed).toEqual(['id-a']);
+  });
+
+  it('fails the job with the reason of an EngineError, and with "failed" for anything else', async () => {
+    const { queue, calls, removed } = setup();
+    const a = queue.add(recordingInput('a'));
+    const b = queue.add(recordingInput('b'));
+    calls[0]?.reject(new EngineError('no-beat'));
+    await flush();
+    expect(queue.get(a.id)).toMatchObject({ state: 'FAILED', failure: 'no-beat' });
+    expect(removed).toEqual(['id-a']);
+    calls[1]?.reject(new TypeError('boom'));
+    await flush();
+    expect(queue.get(b.id)).toMatchObject({ state: 'FAILED', failure: 'failed' });
+    expect(removed).toEqual(['id-a', 'id-b']);
+  });
+
+  it('fails the job when the backing can not be stored', async () => {
+    const { queue, calls, files } = setup();
+    vi.mocked(files.addBytes).mockRejectedValueOnce(new Error('disk full'));
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.resolve(recording);
+    await flush();
+    expect(queue.get(job.id)).toMatchObject({ state: 'FAILED', failure: 'failed' });
+  });
+
+  it('counts only waiting jobs against maxQueue', () => {
+    const { queue } = setup({ maxQueue: 2 });
+    queue.add(recordingInput('a'));
+    queue.add(recordingInput('b'));
+    queue.add(recordingInput('c'));
+    expect(() => queue.add(recordingInput('d'))).toThrow(QueueFull);
+  });
+
+  it('accepts a job again once there is room', async () => {
+    const { queue, calls } = setup({ maxQueue: 1 });
+    queue.add(recordingInput('a'));
+    queue.add(recordingInput('b'));
+    expect(() => queue.add(recordingInput('c'))).toThrow(QueueFull);
+    calls[0]?.resolve(sheet);
+    await flush();
+    expect(queue.add(recordingInput('c')).state).toBe('QUEUED');
+  });
+
+  it('cancels a waiting job without running it, and removes its uploads', async () => {
+    const { queue, calls, removed } = setup();
+    queue.add(recordingInput('a'));
+    const b = queue.add(recordingInput('b'));
+    expect(queue.cancel(b.id)?.state).toBe('CANCELLED');
+    expect(queue.position(b.id)).toBeUndefined();
+    expect(removed).toEqual(['id-b']);
+    calls[0]?.resolve(sheet);
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(queue.get(b.id)?.state).toBe('CANCELLED');
+  });
+
+  it('aborts the job that runs when it is cancelled, and starts the next at once', async () => {
+    const { queue, calls, removed } = setup();
+    const a = queue.add(recordingInput('a'));
+    const b = queue.add(recordingInput('b'));
+    expect(queue.cancel(a.id)?.state).toBe('CANCELLED');
+    expect(calls[0]?.signal.aborted).toBe(true);
+    expect(removed).toEqual(['id-a']);
+    expect(queue.get(b.id)?.state).toBe('RUNNING');
+    expect(calls).toHaveLength(2);
+    await flush();
+    // The rejection of the aborted run changes nothing.
+    expect(queue.get(a.id)?.state).toBe('CANCELLED');
+    expect(queue.get(a.id)?.failure).toBeUndefined();
+  });
+
+  it('ignores a result that arrives after the job was cancelled', async () => {
+    const { queue, calls, files } = setup();
+    const a = queue.add(recordingInput('a'));
+    queue.cancel(a.id);
+    calls[0]?.resolve(recording);
+    await flush();
+    expect(queue.get(a.id)?.state).toBe('CANCELLED');
+    expect(files.addBytes).not.toHaveBeenCalled();
+  });
+
+  it('removes the backing again when the job is cancelled while it is stored', async () => {
+    const { queue, calls, files, removed } = setup();
+    let finish: (stored: StoredFile) => void = () => {};
+    vi.mocked(files.addBytes).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.resolve(recording);
+    await flush();
+    queue.cancel(job.id);
+    finish({ id: 'late', name: 'backing.wav', bytes: 3, path: '/nowhere/late' });
+    await flush();
+    expect(queue.get(job.id)?.state).toBe('CANCELLED');
+    expect(removed).toContain('late');
+  });
+
+  it('leaves an ended job as it is when it is cancelled', async () => {
+    const { queue, calls } = setup();
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.resolve(sheet);
+    await flush();
+    expect(queue.cancel(job.id)?.state).toBe('DONE');
+    expect(queue.cancel('nothing')).toBeUndefined();
+  });
+
+  it('removes the job and the backing after keepMinutes', async () => {
+    const { queue, calls, removed } = setup({ keepMinutes: 10 });
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.resolve(recording);
+    await flush();
+    await vi.advanceTimersByTimeAsync(10 * 60_000 - 1);
+    expect(queue.get(job.id)).toBeDefined();
+    expect(removed).toEqual(['id-a']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(queue.get(job.id)).toBeUndefined();
+    expect(removed).toEqual(['id-a', 'backing-0']);
+  });
+
+  it('removes failed and cancelled jobs after keepMinutes too', async () => {
+    const { queue, calls } = setup({ keepMinutes: 1 });
+    const a = queue.add(recordingInput('a'));
+    const b = queue.add(recordingInput('b'));
+    queue.cancel(b.id);
+    calls[0]?.reject(new EngineError('no-melody'));
+    await flush();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(queue.get(a.id)).toBeUndefined();
+    expect(queue.get(b.id)).toBeUndefined();
+  });
+
+  it('takes the time of the end from now()', async () => {
+    const { run, calls } = fakeRun();
+    const queue = createQueue({ run, files: fakeFiles().files, maxQueue: 1, keepMinutes: 1, now: () => 1234 });
+    const job = queue.add(recordingInput('a'));
+    calls[0]?.resolve(sheet);
+    await flush();
+    expect(queue.get(job.id)?.endedAt).toBe(1234);
+  });
+
+  describe('updates', () => {
+    it('yields each change and returns after the job ends', async () => {
+      const { queue, calls } = setup();
+      const job = queue.add(recordingInput('a'));
+      const seen: Job[] = [];
+      const done = (async () => {
+        for await (const update of queue.updates(job.id)) seen.push(update);
+      })();
+      await flush();
+      calls[0]?.onUpdate({ step: 'tools', fraction: 0 });
+      await flush();
+      calls[0]?.onUpdate({ step: 'tools', fraction: 1 });
+      await flush();
+      calls[0]?.resolve(sheet);
+      await done;
+      expect(seen.map((j) => [j.state, j.step, j.fraction])).toEqual([
+        ['RUNNING', undefined, undefined],
+        ['RUNNING', 'tools', 0],
+        ['RUNNING', 'tools', 1],
+        ['DONE', 'tools', 1],
+      ]);
+    });
+
+    it('yields a waiting job as QUEUED and then as RUNNING', async () => {
+      const { queue, calls } = setup();
+      queue.add(recordingInput('a'));
+      const b = queue.add(recordingInput('b'));
+      const states: string[] = [];
+      const done = (async () => {
+        for await (const update of queue.updates(b.id)) states.push(update.state);
+      })();
+      await flush();
+      calls[0]?.resolve(sheet);
+      await flush();
+      calls[1]?.resolve(sheet);
+      await done;
+      expect(states).toEqual(['QUEUED', 'RUNNING', 'DONE']);
+    });
+
+    it('yields once for a job that has ended', async () => {
+      const { queue, calls } = setup();
+      const job = queue.add(recordingInput('a'));
+      calls[0]?.reject(new EngineError('no-beat'));
+      await flush();
+      const seen: Job[] = [];
+      for await (const update of queue.updates(job.id)) seen.push(update);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.state).toBe('FAILED');
+    });
+
+    it('ends at once for an unknown ID', async () => {
+      const { queue } = setup();
+      expect(await queue.updates('nothing').next()).toEqual({ done: true, value: undefined });
+    });
+
+    it('ends when the job is cancelled', async () => {
+      const { queue } = setup();
+      const job = queue.add(recordingInput('a'));
+      const states: string[] = [];
+      const done = (async () => {
+        for await (const update of queue.updates(job.id)) states.push(update.state);
+      })();
+      await flush();
+      queue.cancel(job.id);
+      await done;
+      expect(states).toEqual(['RUNNING', 'CANCELLED']);
+    });
+
+    it('leaves no listener behind when the reader stops early, even while it waits', async () => {
+      const { queue, calls } = setup();
+      const job = queue.add(recordingInput('a'));
+      const iterator = queue.updates(job.id);
+      await iterator.next();
+      const waiting = iterator.next();
+      expect(await iterator.return?.()).toEqual({ done: true, value: undefined });
+      expect(await waiting).toEqual({ done: true, value: undefined });
+      calls[0]?.onUpdate({ step: 'tools', fraction: 0 });
+      expect(await iterator.next()).toEqual({ done: true, value: undefined });
+      expect(queue.listenerCount(job.id)).toBe(0);
+    });
+  });
+
+  describe('close', () => {
+    it('cancels what runs and what waits, removes their uploads and clears every timer', async () => {
+      const { queue, calls, removed } = setup();
+      const done = queue.add(recordingInput('done'));
+      calls[0]?.resolve(sheet);
+      await flush();
+      const running = queue.add(recordingInput('running'));
+      const waiting = queue.add(recordingInput('waiting'));
+      expect(vi.getTimerCount()).toBe(1);
+      const closing = queue.close();
+      await flush();
+      await closing;
+      expect(calls[1]?.signal.aborted).toBe(true);
+      expect(calls).toHaveLength(2);
+      expect(queue.get(running.id)?.state).toBe('CANCELLED');
+      expect(queue.get(waiting.id)?.state).toBe('CANCELLED');
+      expect(queue.get(done.id)?.state).toBe('DONE');
+      expect(removed).toEqual(expect.arrayContaining(['id-running', 'id-waiting']));
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('waits until the run that was aborted has ended', async () => {
+      const { run } = fakeRun();
+      let ended = false;
+      const slow: Run = async (input, onUpdate, signal) => {
+        try {
+          return await run(input, onUpdate, signal);
+        } finally {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          ended = true;
+        }
+      };
+      const queue = createQueue({ run: slow, files: fakeFiles().files, maxQueue: 1, keepMinutes: 1 });
+      queue.add(recordingInput('a'));
+      const closing = queue.close();
+      await vi.advanceTimersByTimeAsync(50);
+      await closing;
+      expect(ended).toBe(true);
+    });
+
+    it('refuses new jobs and ends every reader', async () => {
+      const { queue } = setup();
+      const job = queue.add(recordingInput('a'));
+      const reading = (async () => {
+        for await (const _ of queue.updates(job.id)) {
+          // Reads until the job ends.
+        }
+      })();
+      await flush();
+      await queue.close();
+      await reading;
+      expect(() => queue.add(recordingInput('b'))).toThrow('closed');
+    });
+  });
+});

@@ -301,6 +301,44 @@ describe('sheetEngine', () => {
       expect(events).toEqual([]);
     });
 
+    it('fails as too-large for files that are each under the limit and over it together, before any model or file', async () => {
+      const half = SHEET_LIMITS.fileBytes / 2;
+      const paths = [join(dir, 'half-1.pdf'), join(dir, 'half-2.pdf')];
+      for (const path of paths) {
+        const handle = await open(path, 'w');
+        await handle.truncate(half + 1);
+        await handle.close();
+      }
+      const { parts, events, blobs } = fakeParts();
+      expect(await reasonOf(sheetEngine('/models', parts)(paths.map(stored), () => {}, never))).toBe('too-large');
+      expect(events).toEqual([]);
+      expect(blobs).toEqual([]);
+    });
+
+    it('goes by the size on disk, not by the size the store says', async () => {
+      const path = join(dir, 'huge-1.pdf');
+      const handle = await open(path, 'w');
+      await handle.truncate(SHEET_LIMITS.fileBytes);
+      await handle.close();
+      const { parts, events } = fakeParts();
+      const files = [{ ...stored(path), bytes: 1 }, first];
+      expect(await reasonOf(sheetEngine('/models', parts)(files, () => {}, never))).toBe('too-large');
+      expect(events).toEqual([]);
+    });
+
+    it('reads files that add up to exactly the limit', async () => {
+      const half = SHEET_LIMITS.fileBytes / 2;
+      const paths = [join(dir, 'exact-1.pdf'), join(dir, 'exact-2.pdf')];
+      for (const path of paths) {
+        const handle = await open(path, 'w');
+        await handle.truncate(half);
+        await handle.close();
+      }
+      const { parts, blobs } = fakeParts();
+      await sheetEngine('/models', parts)(paths.map(stored), () => {}, never);
+      expect(blobs[0].map((blob) => blob.size)).toEqual([half, half]);
+    });
+
     it('reads as many files as the limit allows', async () => {
       const { parts, blobs } = fakeParts();
       const files = Array.from({ length: SHEET_LIMITS.files }, () => first);

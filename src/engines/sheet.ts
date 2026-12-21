@@ -33,24 +33,39 @@ function xmlParser() {
   };
 }
 
-/** Rejects with the reason of an upload that is too many files or too large, before any model is asked for. */
+/**
+ * Rejects with `too-large` for too many files, for a file over the limit, or for files that are over it together,
+ * and with `unreadable` for a file that can't be found, before any model is asked for. The total is capped because
+ * the files are held in memory while they are read: a blob that is backed by a file can't be posted to the thread of
+ * the reader. The sizes are those on disk, which are the bytes that get read.
+ */
 async function checkLimits(files: StoredFile[]): Promise<void> {
   if (files.length > SHEET_LIMITS.files) throw new EngineError('too-large');
+  let total = 0;
   for (const { path } of files) {
     const size = await stat(path).then(
       (info) => info.size,
       () => undefined,
     );
     if (size === undefined) throw new EngineError('unreadable', 'A file could not be opened.');
-    if (size > SHEET_LIMITS.fileBytes) throw new EngineError('too-large');
+    total += size;
+    if (size > SHEET_LIMITS.fileBytes || total > SHEET_LIMITS.fileBytes) throw new EngineError('too-large');
   }
 }
 
 /**
- * The files as blobs in memory. homr-web sends them to its thread, which a blob backed by a file (`openAsBlob`) can't
- * be: Node refuses to clone it.
+ * The files as blobs in memory, read one after another so that a stop part-way holds as little as possible. homr-web
+ * sends them to its thread, which a blob backed by a file (`openAsBlob`) can't be: Node refuses to clone it. A blob
+ * copies the bytes it is made from, so each buffer is let go as soon as its blob exists.
  */
-const blobsOf = (files: StoredFile[]) => Promise.all(files.map(async ({ path }) => new Blob([await readFile(path)])));
+async function blobsOf(files: StoredFile[], signal: AbortSignal): Promise<Blob[]> {
+  const blobs: Blob[] = [];
+  for (const { path } of files) {
+    signal.throwIfAborted();
+    blobs.push(new Blob([await readFile(path)]));
+  }
+  return blobs;
+}
 
 /** A function that runs once, whatever the number of calls. */
 const once = <T>(run: () => T): (() => T | undefined) => {
@@ -140,7 +155,7 @@ export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}):
       let read: Awaited<ReturnType<typeof reader.read>>;
       try {
         report('pages', 0);
-        read = await reader.read(await blobsOf(files), {
+        read = await reader.read(await blobsOf(files, signal), {
           signal: reading.signal,
         });
       } catch (error) {

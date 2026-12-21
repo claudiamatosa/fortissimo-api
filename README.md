@@ -20,9 +20,47 @@ npm run test:real  # the real models, when REAL_FILES names a folder with songs 
 
 `PORT`, `DATA_DIR`, `MODELS_DIR`, `KEEP_MINUTES`, `MAX_QUEUE`, `API_KEY`, `ALLOWED_ORIGINS`, `NODE_ENV` and `ENGINE` set how the server runs, as read in `src/config.ts`.
 
+## Run it in a container
+
+The image holds the server, ffmpeg and nothing that builds code. It runs as the user `node` (uid 1000) and listens on port 4000.
+
+```sh
+docker compose up -d --build   # builds the image and starts the server
+docker compose ps              # shows "healthy" after a few seconds
+docker compose down            # stops it; the models stay in the volume
+```
+
+The first job of each kind downloads its models into the volume `models`: about 435 MB in all, which added about 37 seconds to the first recording job and 31 seconds to the first sheet music job on the machine where this was measured. This is the only time the container contacts the network. Later starts download nothing.
+
+Set these in the environment of the host, or in a `.env` file beside `compose.yaml`:
+
+| Variable          | Use                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `API_KEY`         | Requests must carry `Authorization: Bearer <key>`. Without it the server is open. Set one before opening the port to a network. |
+| `ALLOWED_ORIGINS` | Origins that may call the API from a browser, separated by commas.                                                              |
+
+`compose.yaml` publishes the port on `127.0.0.1` only. To open it to a network, change it to `"4000:4000"`.
+
+| Volume    | Holds                                                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/models` | The models, in the named volume `models`. Remove it with `docker volume rm fortissimo-api_models`.                                                  |
+| `/data`   | Uploads and results, in memory (`tmpfs`, 2 GB). The contents are gone when the container stops. When it is full, uploads are refused and jobs fail. |
+| `/tmp`    | Temporary files, in memory (`tmpfs`, 512 MB).                                                                                                       |
+
+The rest of the file system is read only, all capabilities are dropped and the container can't gain privileges. The health check is `healthcheck.mjs`, which asks `{ __typename }` with the key, if one is set.
+
+Memory, measured in the container on Linux (arm64) with `MALLOC_MMAP_THRESHOLD_=131072`, which the image sets:
+
+| Job                      | Peak          | After the job                            |
+| ------------------------ | ------------- | ---------------------------------------- |
+| Recording of two minutes | 2.6 to 2.8 GB | 150 to 235 MB, also after three in a row |
+| Sheet music of two pages | 1.2 GB        | 100 to 370 MB                            |
+
+A recording of two minutes took 141 seconds and two pages of sheet music 50 seconds, once the models were in the volume. The limit `mem_limit: 4g` leaves a margin of about 1.2 GB over the peak of a recording of two minutes, and a longer recording needs more.
+
 ## Memory
 
-A recording of two minutes peaks at about 4 GB while it is separated. On macOS, the memory figures of `npm run test:real` need `MallocLargeCache=0`, which the script sets: without it freed blocks stay in a cache of the system, and the process shows 700 MB or more after a job that has ended. A server run directly on macOS holds about 2.2 to 2.4 GB after several jobs, and that memory is reused by the next job, not added to. On Linux, the container (a later task) sets the equivalent for glibc, `MALLOC_MMAP_THRESHOLD_=131072`.
+A recording of two minutes peaks at about 4 GB while it is separated. On macOS, the memory figures of `npm run test:real` need `MallocLargeCache=0`, which the script sets: without it freed blocks stay in a cache of the system, and the process shows 700 MB or more after a job that has ended. A server run directly on macOS holds about 2.2 to 2.4 GB after several jobs, and that memory is reused by the next job, not added to. On Linux, the container sets the equivalent for glibc, `MALLOC_MMAP_THRESHOLD_=131072`.
 
 Reading sheet music takes about 1.7 to 1.8 GB at the peak and about 0.8 to 0.9 GB after a job on macOS, and about 12 to 18 seconds a page (19 to 65 seconds for the pieces of two to five pages that were measured). The files of one sheet music job may add up to 200 MB, and each is held in memory while they are read, because homr-web posts them to a separate thread, and a blob that is backed by a file can't be posted to another thread.
 

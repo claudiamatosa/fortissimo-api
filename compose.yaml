@@ -1,0 +1,30 @@
+services:
+  api:
+    build: .
+    # The port is open to this computer only. To open it to a network, change it to "4000:4000", and set an API_KEY first:
+    # without one, anyone who can reach the port can start jobs.
+    ports:
+      - "127.0.0.1:4000:4000"
+    environment:
+      # Requests must carry "Authorization: Bearer <key>". Unset means open.
+      API_KEY: ${API_KEY:-}
+      # Origins that may call the API from a browser, separated by commas.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    volumes:
+      # The models, 435 MB, downloaded on the first job and kept between runs.
+      - models:/models
+    tmpfs:
+      # Uploads and results, kept in memory and gone when the container stops. A full folder makes uploads and jobs fail.
+      - /data:size=2g,uid=1000,gid=1000
+      # Temporary files of ffmpeg and the libraries.
+      - /tmp:size=512m,uid=1000,gid=1000
+    mem_limit: 4g
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  models:

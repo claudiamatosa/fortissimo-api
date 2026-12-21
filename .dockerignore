@@ -1,0 +1,11 @@
+# Only what the build reads is sent: package files, tsconfig*.json, src, schema.graphql and healthcheck.mjs.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!schema.graphql
+!healthcheck.mjs
+!src
+src/**/*.test.ts
+src/test

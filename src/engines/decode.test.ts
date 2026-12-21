@@ -1,9 +1,10 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tempDir } from '../test/tempDir.ts';
 import { decode, FORMATS, framesFor, isRecordingFormat, knownDuration } from './decode.ts';
 
 const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname;
@@ -30,10 +31,10 @@ const reasonOf = (promise: Promise<unknown>) =>
 
 let dir: string;
 beforeAll(async () => {
-  dir = await mkdtemp(join(process.cwd(), '.tmp', 'decode-'));
+  dir = await tempDir('decode-');
 });
 afterAll(async () => {
-  await rm(dir, { recursive: true, force: true });
+  if (dir) await rm(dir, { recursive: true, force: true });
 });
 
 const ffmpeg = (...args: string[]) => run('ffmpeg', ['-v', 'error', '-nostdin', ...args]);

@@ -1,6 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tempDir } from '../test/tempDir.ts';
 import { type Onnx, separate } from './separate.ts';
 
 /** The samples in one window of HTDemucs, and the order of the four sources in the output. */
@@ -46,12 +47,12 @@ const second = () => ({ left: new Float32Array(44100).fill(0.5), right: new Floa
 let dir: string;
 let model: string;
 beforeAll(async () => {
-  dir = await mkdtemp(join(process.cwd(), '.tmp', 'separate-'));
+  dir = await tempDir('separate-');
   model = join(dir, 'model.onnx');
   await writeFile(model, Buffer.alloc(1234));
 });
 afterAll(async () => {
-  await rm(dir, { recursive: true, force: true });
+  if (dir) await rm(dir, { recursive: true, force: true });
 });
 
 describe('separate', () => {

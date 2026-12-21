@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Stereo } from '@claudiamatosa/fortissimo-core/audio/types';
 import { AUDIO_MODELS } from '@claudiamatosa/fortissimo-core/engine/models';
 import { EngineError, STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StoredFile } from '../files/fileStore.ts';
+import { tempDir } from '../test/tempDir.ts';
 import { modelPath } from './models.ts';
 import type { PitchFrames } from './pitch.ts';
 import { type RecordingParts, recordingEngine } from './recording.ts';
@@ -111,10 +112,10 @@ function children(): string[] {
 
 let dir: string;
 beforeAll(async () => {
-  dir = await mkdtemp(join(process.cwd(), '.tmp', 'recording-'));
+  dir = await tempDir('recording-');
 });
 afterAll(async () => {
-  await rm(dir, { recursive: true, force: true });
+  if (dir) await rm(dir, { recursive: true, force: true });
 });
 
 describe('recordingEngine', () => {

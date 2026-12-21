@@ -49,6 +49,7 @@ export function recordingEngine(modelsDir: string, parts: Partial<RecordingParts
     const report = (step: Step, fraction: number) => onUpdate({ step, fraction });
     // A file that can't be read fails before any model is downloaded.
     const audio = await use.decode(file.path, signal);
+    signal.throwIfAborted();
 
     report('tools', 0);
     const { separation, beats } = AUDIO_MODELS;
@@ -68,14 +69,22 @@ export function recordingEngine(modelsDir: string, parts: Partial<RecordingParts
       signal,
     );
     report('tools', 1);
+    signal.throwIfAborted();
 
+    // The models report their progress between windows, which is where a job that is cancelled can stop.
+    const between = (step: Step) => (fraction: number) => {
+      signal.throwIfAborted();
+      report(step, fraction);
+    };
     report('separate', 0);
-    const { voice, backing } = await separateVoice(audio, separationFile, use, (f) => report('separate', f));
+    const { voice, backing } = await separateVoice(audio, separationFile, use, between('separate'));
     report('separate', 1);
+    signal.throwIfAborted();
 
     report('notes', 0);
-    const notes = await findNotes(voice, use, (f) => report('notes', f));
+    const notes = await findNotes(voice, use, between('notes'));
     report('notes', 1);
+    signal.throwIfAborted();
 
     report('score', 0);
     const { session, tensor } = await use.beatSession(beatsFile);

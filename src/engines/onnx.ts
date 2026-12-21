@@ -4,7 +4,7 @@ import { switchOffTelemetry, telemetryIsOff } from './telemetry.ts';
 
 if (isMainThread) switchOffTelemetry();
 else if (!telemetryIsOff()) {
-  throw new Error('ORT_DISABLE_TELEMETRY is set by the main thread, before a thread loads onnxruntime-node.');
+  throw new Error('onnxruntime-node loads in a thread only after the main thread sets ORT_DISABLE_TELEMETRY=1.');
 }
 
 /** onnxruntime-node, which is loaded only here, once the telemetry is off. */

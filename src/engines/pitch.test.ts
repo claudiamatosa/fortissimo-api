@@ -25,4 +25,33 @@ describe('pitchFrames', () => {
     expect(middle.indexOf(Math.max(...middle))).toBe(48);
     expect(tensors).toBe(0);
   });
+
+  it('stops when the progress callback throws, and frees every tensor', async () => {
+    const stop = new Error('cancelled');
+    await expect(
+      pitchFrames(tone(), () => {
+        throw stop;
+      }),
+    ).rejects.toBe(stop);
+    expect(tf.memory().numTensors).toBe(0);
+  });
+
+  it('gives the same frames, onsets and contours on WebAssembly as on plain TensorFlow.js', async () => {
+    const fast = await pitchFrames(tone(), () => {}, 'wasm');
+    const plain = await pitchFrames(tone(), () => {}, 'cpu');
+    expect(tf.getBackend()).toBe('cpu');
+    await pitchFrames(tone(), () => {}, 'wasm');
+
+    for (const name of ['frames', 'onsets', 'contours'] as const) {
+      expect(fast[name]).toHaveLength(plain[name].length);
+      let largest = 0;
+      fast[name].forEach((row, i) => {
+        row.forEach((value, j) => {
+          largest = Math.max(largest, Math.abs(value - plain[name][i][j]));
+        });
+      });
+      // The two backends add floats in another order, which shows as about 6e-4 at most here, far below the thresholds that pick the notes.
+      expect(largest, name).toBeLessThan(2e-3);
+    }
+  }, 60_000);
 });

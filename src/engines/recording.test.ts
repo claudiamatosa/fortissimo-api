@@ -213,4 +213,88 @@ describe('recordingEngine', () => {
     await expect(engine(stored(fixture('tone.mp3')), () => {}, controller.signal)).rejects.toThrow('stop');
     expect(asked).toEqual([]);
   });
+
+  describe('when the signal aborts', () => {
+    const reason = new Error('cancelled');
+
+    it('stops after the decoding, before any model is asked for', async () => {
+      const { parts, asked } = fakeParts();
+      const controller = new AbortController();
+      parts.decode = async () => {
+        controller.abort(reason);
+        return { left: new Float32Array(1), right: new Float32Array(1) };
+      };
+      await expect(recordingEngine('/models', parts)(stored('/song.mp3'), () => {}, controller.signal)).rejects.toBe(
+        reason,
+      );
+      expect(asked).toEqual([]);
+    });
+
+    it('stops after the models are found, before the voice is separated', async () => {
+      const { parts, asked, beats } = fakeParts();
+      const controller = new AbortController();
+      const modelPath = parts.modelPath as RecordingParts['modelPath'];
+      parts.modelPath = (...args) => {
+        const found = modelPath(...args);
+        controller.abort(reason);
+        return found;
+      };
+      await expect(recordingEngine('/models', parts)(stored('/song.mp3'), () => {}, controller.signal)).rejects.toBe(
+        reason,
+      );
+      expect(asked.some((entry) => entry.startsWith('/models/'))).toBe(false);
+      expect(beats.created).toBe(0);
+    });
+
+    it('stops during the separation: Basic Pitch and Beat This! never start, and the reason is the signal', async () => {
+      const { parts, asked, beats } = fakeParts();
+      const controller = new AbortController();
+      const separate = parts.separate as RecordingParts['separate'];
+      parts.separate = async (mix, modelFile, onFraction) => {
+        const voice = await separate(mix, modelFile, () => {});
+        controller.abort(reason);
+        onFraction(0.5);
+        return voice;
+      };
+      await expect(recordingEngine('/models', parts)(stored('/song.mp3'), () => {}, controller.signal)).rejects.toBe(
+        reason,
+      );
+      expect(asked.some((entry) => entry.startsWith('pitch'))).toBe(false);
+      expect(beats).toEqual({ created: 0, released: 0 });
+    });
+
+    it('stops between the windows of Basic Pitch, without starting Beat This!', async () => {
+      const { parts, beats } = fakeParts();
+      const controller = new AbortController();
+      let windows = 0;
+      parts.pitchFrames = async (_vocals, onFraction) => {
+        for (const fraction of [0.25, 0.5, 0.75, 1]) {
+          windows++;
+          if (fraction === 0.5) controller.abort(reason);
+          onFraction(fraction);
+        }
+        return sungFrames();
+      };
+      await expect(recordingEngine('/models', parts)(stored('/song.mp3'), () => {}, controller.signal)).rejects.toBe(
+        reason,
+      );
+      expect(windows).toBe(2);
+      expect(beats).toEqual({ created: 0, released: 0 });
+    });
+
+    it('stops after the notes are found, before Beat This! starts', async () => {
+      const { parts, beats } = fakeParts();
+      const controller = new AbortController();
+      const pitchFrames = parts.pitchFrames as RecordingParts['pitchFrames'];
+      parts.pitchFrames = async (...args) => {
+        const found = await pitchFrames(...args);
+        controller.abort(reason);
+        return found;
+      };
+      await expect(recordingEngine('/models', parts)(stored('/song.mp3'), () => {}, controller.signal)).rejects.toBe(
+        reason,
+      );
+      expect(beats).toEqual({ created: 0, released: 0 });
+    });
+  });
 });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { decode } from './decode.ts';
+import { decode, FORMATS, framesFor, isRecordingFormat, knownDuration } from './decode.ts';
 
 const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname;
 const never = new AbortController().signal;
@@ -167,6 +167,105 @@ describe('decode', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     controller.abort(new Error('cancelled'));
     expect(await pending).toMatchObject({ message: 'cancelled' });
+    expect(children()).toEqual([]);
+  });
+
+  describe('with files that name other files', () => {
+    it('refuses an ffconcat file that names a real neighbour, and the neighbour is not decoded', async () => {
+      await copyFile(fixture('tone.mp3'), join(dir, 'secret.mp3'));
+      const list = join(dir, 'list.mp3');
+      await writeFile(list, 'ffconcat version 1.0\nfile secret.mp3\n');
+      expect(await reasonOf(decode(list, never))).toBe('unsupported');
+      expect(children()).toEqual([]);
+    });
+
+    it('refuses an HLS playlist with a local segment', async () => {
+      await copyFile(fixture('tone.mp3'), join(dir, 'segment.mp3'));
+      const playlist = join(dir, 'playlist.mp3');
+      await writeFile(
+        playlist,
+        '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:1.0,\nsegment.mp3\n#EXT-X-ENDLIST\n',
+      );
+      expect(await reasonOf(decode(playlist, never))).toBe('unsupported');
+      expect(children()).toEqual([]);
+    });
+
+    it('refuses a text file that stands for an SDP session or a lavfi graph', async () => {
+      const sdp = join(dir, 'session.sdp');
+      await writeFile(sdp, 'v=0\no=- 0 0 IN IP4 127.0.0.1\ns=x\nc=IN IP4 127.0.0.1\nt=0 0\nm=audio 5004 RTP/AVP 0\n');
+      const graph = join(dir, 'graph.mp3');
+      await writeFile(graph, 'sine=frequency=440:duration=1');
+      expect(await reasonOf(decode(sdp, never))).toBe('unsupported');
+      expect(await reasonOf(decode(graph, never))).toBe('unsupported');
+      expect(children()).toEqual([]);
+    });
+  });
+
+  it.each([
+    ['ffconcat', 'concat'],
+    ['an HLS list', 'hls'],
+    ['an HLS list as ffprobe names it', 'hls,applehttp'],
+    ['a DASH list', 'dash'],
+    ['lavfi', 'lavfi'],
+    ['images', 'image2'],
+    ['a text terminal', 'tty'],
+    ['a part of a file', 'subfile'],
+    ['a transport stream', 'mpegts'],
+    ['a list that starts with a container', 'mp3,concat'],
+    ['nothing', undefined],
+  ])('does not count %s as a recording format', (_, name) => {
+    expect(isRecordingFormat(name)).toBe(false);
+  });
+
+  it.each([
+    'mp3',
+    'wav',
+    'flac',
+    'ogg',
+    'aac',
+    'mov,mp4,m4a,3gp,3g2,mj2',
+    'matroska,webm',
+    'aiff',
+    'caf',
+    'asf',
+    'amr',
+  ])('counts %s as a recording format', (name) => {
+    expect(isRecordingFormat(name)).toBe(true);
+  });
+
+  it('decodes each container that ffprobe names with a list, as the formats are given to ffmpeg', async () => {
+    expect(FORMATS).toEqual(expect.arrayContaining(['mov', 'mp4', 'matroska', 'webm']));
+    const m4a = join(dir, 'tone.m4a');
+    await ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=8000:duration=1', '-c:a', 'aac', '-y', m4a);
+    const mka = join(dir, 'tone.mka');
+    await ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=8000:duration=1', '-y', mka);
+    for (const path of [m4a, mka]) {
+      const { left } = await decode(path, never);
+      expect(left.length / 44100).toBeGreaterThan(0.9);
+      expect(left.length / 44100).toBeLessThan(1.2);
+    }
+  });
+
+  describe('the duration the file gives', () => {
+    it.each([-5, 0, Number.NaN, Number.POSITIVE_INFINITY, 'N/A', undefined])('does not count %s as known', (value) => {
+      expect(knownDuration(value)).toBeUndefined();
+      expect(framesFor(knownDuration(value))).toBeGreaterThan(0);
+    });
+
+    it('counts a positive number of seconds, as text or a number, as known', () => {
+      expect(knownDuration('1.5')).toBe(1.5);
+      expect(knownDuration(2)).toBe(2);
+    });
+
+    it('makes room for a little more than the duration, and never for more than 10 minutes', () => {
+      expect(framesFor(1)).toBeGreaterThan(44100);
+      expect(framesFor(1)).toBeLessThan(3 * 44100);
+      expect(framesFor(100_000)).toBe(600 * 44100);
+    });
+  });
+
+  it('gives ffprobe and ffmpeg one time limit between them', async () => {
+    expect(await reasonOf(decode(fixture('tone.mp3'), never, 1))).toBe('unsupported');
     expect(children()).toEqual([]);
   });
 });

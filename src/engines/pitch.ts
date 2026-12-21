@@ -46,15 +46,18 @@ async function loadModel(): Promise<tf.GraphModel> {
   );
 }
 
-let backend: Promise<void> | undefined;
+/** The backends of TensorFlow.js that Basic Pitch can run on here: the plain one exists to check the other. */
+export type Backend = 'wasm' | 'cpu';
+
+let patched: Promise<void> | undefined;
 
 /**
  * Runs TensorFlow.js on WebAssembly, measured at 9 s for two minutes of voice against 106 s on plain TensorFlow.js,
  * with the same notes. The Fill kernel of the WebAssembly backend 3.21.0 fails when no type is given, as
  * `tf.signal.frame` does; the type is then found from the value, as the plain backend does.
  */
-function useWebAssembly(): Promise<void> {
-  backend ??= (async () => {
+function useBackend(name: Backend): Promise<void> {
+  patched ??= (async () => {
     const fill = tf.getKernel('Fill', 'wasm');
     if (!fill) throw new Error('The WebAssembly backend of TensorFlow.js has no Fill kernel.');
     tf.unregisterKernel('Fill', 'wasm');
@@ -65,17 +68,22 @@ function useWebAssembly(): Promise<void> {
         return fill.kernelFunc({ ...args, attrs: { ...args.attrs, dtype: dtype ?? tf.util.inferDtype(value) } });
       },
     });
-    if (!(await tf.setBackend('wasm'))) throw new Error('The WebAssembly backend of TensorFlow.js did not start.');
   })();
-  return backend;
+  return patched.then(async () => {
+    if (!(await tf.setBackend(name))) throw new Error(`The ${name} backend of TensorFlow.js did not start.`);
+  });
 }
 
 /**
  * Basic Pitch on the vocals, in mono at 44.1 kHz: frames, onsets and contours. Every tensor and the model are freed
- * when it ends.
+ * when it ends. It runs on WebAssembly; `backend` is for the test that compares it with the plain backend.
  */
-export async function pitchFrames(vocals: Float32Array, onFraction: (fraction: number) => void): Promise<PitchFrames> {
-  await useWebAssembly();
+export async function pitchFrames(
+  vocals: Float32Array,
+  onFraction: (fraction: number) => void,
+  backend: Backend = 'wasm',
+): Promise<PitchFrames> {
+  await useBackend(backend);
   const model = await loadModel();
   const found: PitchFrames = { frames: [], onsets: [], contours: [] };
   const add = (list: number[][], rows: number[][]) => {

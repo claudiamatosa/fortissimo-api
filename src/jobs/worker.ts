@@ -10,12 +10,15 @@ if (!port) throw new Error('This file runs in a thread.');
 const send = (message: FromWorker, transfer: ArrayBuffer[] = []) => port.postMessage(message, transfer);
 
 /**
- * The real engines, loaded only for the real engine, so that a thread of the stand-ins never loads the models. The
- * sheet engine is made by a later part, so it is found by a path that is built here, not seen by the compiler, and a
- * sheet job fails until it exists.
+ * The real engines, each loaded only when a job of its kind runs, so that a thread of the stand-ins never loads the
+ * models, and a sheet job never loads the recording stack. The sheet engine is made by a later part, so it is found by
+ * a path that is built here, not seen by the compiler, and a sheet job fails until it exists.
  */
-async function realEngines(modelsDir: string): Promise<Engines> {
-  const { recordingEngine } = await import('../engines/recording.ts');
+function realEngines(modelsDir: string): Engines {
+  const recording: Engines['recording'] = async (...args) => {
+    const { recordingEngine } = await import('../engines/recording.ts');
+    return recordingEngine(modelsDir)(...args);
+  };
   const sheet: Engines['sheet'] = async (...args) => {
     const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
     let sheetEngine: (dir: string) => Engines['sheet'];
@@ -26,7 +29,7 @@ async function realEngines(modelsDir: string): Promise<Engines> {
     }
     return sheetEngine(modelsDir)(...args);
   };
-  return { recording: recordingEngine(modelsDir), sheet };
+  return { recording, sheet };
 }
 
 /** The backing is moved to the other thread, not copied. */
@@ -40,7 +43,7 @@ function transferable(result: RecordingResult): ArrayBuffer[] {
 
 async function main({ engine, modelsDir, input }: WorkerData): Promise<void> {
   try {
-    const engines = engine === 'real' ? await realEngines(modelsDir) : standInEngines;
+    const engines = engine === 'real' ? realEngines(modelsDir) : standInEngines;
     const onUpdate: Parameters<Engines['sheet']>[1] = (update) => send({ type: 'update', update });
     // The thread is ended from outside, so there is nothing to abort from in here.
     const signal = new AbortController().signal;

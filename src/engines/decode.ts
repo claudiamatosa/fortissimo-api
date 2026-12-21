@@ -3,7 +3,7 @@ import { MAX_SECONDS } from '@claudiamatosa/fortissimo-core/audio/limits';
 import { SAMPLE_RATE, type Stereo } from '@claudiamatosa/fortissimo-core/audio/types';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 
-/** Each program may run this long before it is ended. */
+/** Both programs together may run this long before the one running is ended. */
 const TIME_LIMIT_MS = 120_000;
 const MOST_FRAMES = MAX_SECONDS * SAMPLE_RATE;
 /** Room made at first when the duration is not known: one minute. */
@@ -15,15 +15,76 @@ const ffmpeg = () => process.env.FFMPEG_PATH || 'ffmpeg';
 const ffprobe = () => process.env.FFPROBE_PATH || 'ffprobe';
 
 /**
- * The input as the programs read it: a file on disk and nothing else. The `file:` prefix keeps a name such as `-y.mp3`,
- * `concat:…` or `http://…` a name, and the list of protocols keeps a playlist from opening anything but files.
+ * The names of the demuxers that read a recording: containers of sound and nothing else. A demuxer that reads a list or
+ * a script (`concat`, `hls`, `dash`, `lavfi`, `image2`, `subfile`, `sdp`, `tty`) opens other files named inside the
+ * upload, and `-protocol_whitelist file` does not stop that, as it only limits what a protocol may reach. The names are
+ * those that ffprobe gives as `format_name`, which for some containers is a list: `mov,mp4,m4a,3gp,3g2,mj2`.
  */
-const input = (path: string) => ['-protocol_whitelist', 'file', '-i', `file:${path}`];
+export const FORMATS = [
+  'mp3',
+  'wav',
+  'flac',
+  'ogg',
+  'aac',
+  'mov',
+  'mp4',
+  'm4a',
+  '3gp',
+  '3g2',
+  'mj2',
+  'matroska',
+  'webm',
+  'aiff',
+  'caf',
+  'asf',
+  'amr',
+  'amrwb',
+];
+
+/** Whether every name of a `format_name` of ffprobe is in the list of formats. */
+export const isRecordingFormat = (formatName: unknown): boolean =>
+  typeof formatName === 'string' && formatName.split(',').every((name) => FORMATS.includes(name));
+
+/**
+ * The input as the programs read it: a file on disk and nothing else, in one of the formats. The `file:` prefix keeps
+ * a name such as `-y.mp3`, `concat:…` or `http://…` a name, the list of protocols keeps a playlist from opening
+ * anything but files, and the list of formats keeps both programs from choosing any other demuxer.
+ */
+const input = (path: string) => [
+  '-protocol_whitelist',
+  'file',
+  '-format_whitelist',
+  FORMATS.join(','),
+  '-i',
+  `file:${path}`,
+];
+
+/** A time limit shared by the programs of one decoding. */
+const makeDeadline = (limit: number) => {
+  const end = Date.now() + limit;
+  return () => Math.max(0, end - Date.now());
+};
+type TimeLeft = ReturnType<typeof makeDeadline>;
+
+/** The duration when it is a number of seconds above 0, and otherwise not known: the file says it, so it is not trusted. */
+export const knownDuration = (value: unknown): number | undefined => {
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+};
+
+/** Frames to make room for: a little over the duration, or a minute when it is not known. */
+export const framesFor = (duration: number | undefined): number =>
+  duration === undefined
+    ? UNKNOWN_FRAMES
+    : Math.min(Math.ceil(duration * SAMPLE_RATE * 1.01) + SAMPLE_RATE, MOST_FRAMES);
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 
-/** The duration in seconds, or undefined when the file does not give one. Refuses a file with no sound. */
-function probe(path: string, signal: AbortSignal): Promise<number | undefined> {
+/**
+ * The duration in seconds, or undefined when the file does not give a usable one. Refuses a file with no sound and a
+ * file that is not in one of the formats.
+ */
+function probe(path: string, signal: AbortSignal, timeLeft: TimeLeft): Promise<number | undefined> {
   const args = [
     '-v',
     'error',
@@ -31,26 +92,28 @@ function probe(path: string, signal: AbortSignal): Promise<number | undefined> {
     '-select_streams',
     'a:0',
     '-show_entries',
-    'stream=index:format=duration',
+    'stream=index:format=format_name,duration',
   ];
   return new Promise((resolve, reject) => {
     execFile(
       ffprobe(),
       [...args, '-of', 'json'],
-      { timeout: TIME_LIMIT_MS, killSignal: 'SIGKILL', signal, maxBuffer: 1 << 20 },
+      { timeout: Math.max(1, timeLeft()), killSignal: 'SIGKILL', signal, maxBuffer: 1 << 20 },
       (error, stdout, stderr) => {
         if (signal.aborted) return reject(signal.reason);
         if (error && missing(error)) return reject(new EngineError('failed', 'ffprobe is missing.'));
         if (error) return reject(new EngineError('unsupported', stderr.trim() || error.message));
-        let read: { streams?: unknown[]; format?: { duration?: string } };
+        let read: { streams?: unknown[]; format?: { duration?: string; format_name?: string } };
         try {
           read = JSON.parse(stdout);
         } catch {
           return reject(new EngineError('unsupported', 'ffprobe gave no description.'));
         }
         if (!read.streams?.length) return reject(new EngineError('unsupported', 'The file has no sound.'));
-        const duration = Number(read.format?.duration);
-        resolve(Number.isFinite(duration) ? duration : undefined);
+        if (!isRecordingFormat(read.format?.format_name)) {
+          return reject(new EngineError('unsupported', 'The file is not a recording in a known format.'));
+        }
+        resolve(knownDuration(read.format?.duration));
       },
     );
   });
@@ -64,7 +127,10 @@ const trimmed = (samples: Float32Array, frames: number) =>
   frames === samples.length ? samples : new Float32Array((samples.buffer as Transferable).transfer(frames * 4));
 
 /** Decodes with ffmpeg as a stream, splitting the two channels as the bytes arrive, so the sound is never held twice. */
-function stream(path: string, frames: number, signal: AbortSignal): Promise<Stereo> {
+function stream(path: string, frames: number, signal: AbortSignal, timeLeft: TimeLeft): Promise<Stereo> {
+  // Room is made before the program starts, so that a failure to make it leaves nothing running.
+  let left = new Float32Array(frames);
+  let right = new Float32Array(frames);
   const child = spawn(
     ffmpeg(),
     [
@@ -85,8 +151,6 @@ function stream(path: string, frames: number, signal: AbortSignal): Promise<Ster
     ],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
-  let left = new Float32Array(frames);
-  let right = new Float32Array(frames);
   let count = 0;
   /** The bytes of a frame that is split between two chunks. */
   const rest = Buffer.alloc(FRAME_BYTES);
@@ -108,7 +172,7 @@ function stream(path: string, frames: number, signal: AbortSignal): Promise<Ster
       failure = reason;
       child.kill('SIGKILL');
     };
-    const timer = setTimeout(() => stop(new EngineError('unsupported', 'Decoding took too long.')), TIME_LIMIT_MS);
+    const timer = setTimeout(() => stop(new EngineError('unsupported', 'Decoding took too long.')), timeLeft());
     const onAbort = () => stop(signal.reason);
     signal.addEventListener('abort', onAbort, { once: true });
 
@@ -174,12 +238,13 @@ function stream(path: string, frames: number, signal: AbortSignal): Promise<Ster
 
 /**
  * The recording at 44.1 kHz in stereo. Rejects with EngineError: 'unsupported' when ffmpeg can't read it, 'too-long'
- * over MAX_SECONDS, whatever the file says about the duration; and with the reason of the signal when it aborts.
+ * over MAX_SECONDS, whatever the file says about the duration; and with the reason of the signal when it aborts. ffprobe
+ * and ffmpeg share one time limit, `limit` in milliseconds.
  */
-export async function decode(path: string, signal: AbortSignal): Promise<Stereo> {
+export async function decode(path: string, signal: AbortSignal, limit = TIME_LIMIT_MS): Promise<Stereo> {
   signal.throwIfAborted();
-  const duration = await probe(path, signal);
+  const timeLeft = makeDeadline(limit);
+  const duration = await probe(path, signal, timeLeft);
   if (duration !== undefined && duration > MAX_SECONDS) throw new EngineError('too-long');
-  const frames = duration === undefined ? UNKNOWN_FRAMES : Math.ceil(duration * SAMPLE_RATE * 1.01) + SAMPLE_RATE;
-  return stream(path, Math.min(frames, MOST_FRAMES), signal);
+  return stream(path, framesFor(duration), signal, timeLeft);
 }

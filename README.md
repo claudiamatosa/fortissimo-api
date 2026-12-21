@@ -15,9 +15,14 @@ npm test           # unit tests
 npm run e2e        # end to end tests
 npm run lint       # Biome
 npm run typecheck  # TypeScript
+npm run test:real  # the real models, when REAL_FILES names a folder with songs
 ```
 
 `PORT`, `DATA_DIR`, `MODELS_DIR`, `KEEP_MINUTES`, `MAX_QUEUE`, `API_KEY`, `ALLOWED_ORIGINS`, `NODE_ENV` and `ENGINE` set how the server runs, as read in `src/config.ts`.
+
+## Memory
+
+A recording of two minutes peaks at about 4 GB while it is separated. On macOS, the memory figures of `npm run test:real` need `MallocLargeCache=0`, which the script sets: without it freed blocks stay in a cache of the system, and the process shows 700 MB or more after a job that has ended. A server run directly on macOS holds about 2.2 to 2.4 GB after several jobs, and that memory is reused by the next job, not added to. On Linux, the container (a later task) sets the equivalent for glibc, `MALLOC_MMAP_THRESHOLD_=131072`.
 
 ## What the server contacts
 

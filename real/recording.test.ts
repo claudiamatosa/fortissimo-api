@@ -46,7 +46,7 @@ describe.skipIf(!folder)('the recording engine on the songs in REAL_FILES', () =
       // depends on the platform. The 500 MB check runs in the container, where the Dockerfile sets
       // MALLOC_MMAP_THRESHOLD_=131072. Here, memory must only not grow from one job to the next. On macOS, npm run
       // test:real sets MallocLargeCache=0, because the large cache of the allocator fills up over several jobs.
-      const afterEach: number[] = [];
+      const rssAfter: number[] = [];
       for (let job = 1; job <= 3; job++) {
         const started = performance.now();
         /** When each step was first reported, in seconds from the start. */
@@ -66,7 +66,7 @@ describe.skipIf(!folder)('the recording engine on the songs in REAL_FILES', () =
         ).finally(() => clearInterval(watch));
         const ended = (performance.now() - started) / 1000;
         const after = memory();
-        afterEach.push(after);
+        rssAfter.push(after);
 
         const marks = [['decode', 0] as const, ...STEPS.map((step) => [step, reached.get(step) ?? ended] as const)];
         const seconds = marks.map(([step, at], i) => `${step} ${((marks[i + 1]?.[1] ?? ended) - at).toFixed(1)} s`);
@@ -88,8 +88,8 @@ describe.skipIf(!folder)('the recording engine on the songs in REAL_FILES', () =
         expect(threads()).toBe(before);
         expect(children()).toEqual([]);
       }
-      expect(afterEach[1]).toBeLessThanOrEqual(afterEach[0] + 150);
-      expect(afterEach[2]).toBeLessThanOrEqual(afterEach[0] + 150);
+      expect(rssAfter[1]).toBeLessThanOrEqual(rssAfter[0] + 150);
+      expect(rssAfter[2]).toBeLessThanOrEqual(rssAfter[0] + 150);
     },
   );
 });

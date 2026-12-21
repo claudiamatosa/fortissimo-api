@@ -25,12 +25,16 @@ export interface Config {
 
 type Env = Record<string, string | undefined>;
 
-function whole(env: Env, name: string, fallback: number, least: number): number {
+/** The most minutes of a timer: Node runs a timer of more than 2^31 - 1 milliseconds after 1 millisecond. */
+const MOST_MINUTES = Math.floor((2 ** 31 - 1) / 60_000);
+
+function whole(env: Env, name: string, fallback: number, least: number, most = Number.MAX_SAFE_INTEGER): number {
   const value = env[name];
   if (value === undefined || value === '') return fallback;
   const number = Number(value);
-  if (!/^\d+$/.test(value.trim()) || number < least) {
-    throw new Error(`${name} must be a whole number of at least ${least}, not "${value}"`);
+  if (!/^\d+$/.test(value.trim()) || number < least || number > most) {
+    const range = most === Number.MAX_SAFE_INTEGER ? `of at least ${least}` : `from ${least} to ${most}`;
+    throw new Error(`${name} must be a whole number ${range}, not "${value}"`);
   }
   return number;
 }
@@ -46,13 +50,13 @@ export function readConfig(env: Env): Config {
     throw new Error(`ENGINE must be "real" or "stand-in", not "${engine}"`);
   }
   return {
-    port: whole(env, 'PORT', 4000, 0),
+    port: whole(env, 'PORT', 4000, 0, 65535),
     dataDir: text(env, 'DATA_DIR', './data'),
     modelsDir: text(env, 'MODELS_DIR', './models'),
-    keepMinutes: whole(env, 'KEEP_MINUTES', 60, 1),
+    keepMinutes: whole(env, 'KEEP_MINUTES', 60, 1, MOST_MINUTES),
     maxQueue: whole(env, 'MAX_QUEUE', 10, 1),
     maxWaitingBytes: whole(env, 'MAX_WAITING_BYTES', 2 * 1024 ** 3, 200 * 1024 ** 2),
-    maxJobMinutes: whole(env, 'MAX_JOB_MINUTES', 120, 1),
+    maxJobMinutes: whole(env, 'MAX_JOB_MINUTES', 120, 1, MOST_MINUTES),
     apiKey: env.API_KEY === '' ? undefined : env.API_KEY,
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
       .split(',')

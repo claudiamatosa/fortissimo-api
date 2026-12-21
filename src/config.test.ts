@@ -75,10 +75,23 @@ describe('readConfig', () => {
     ['MAX_WAITING_BYTES', '2GB'],
     ['MAX_WAITING_BYTES', String(200 * 1024 ** 2 - 1)],
     ['MAX_JOB_MINUTES', '0'],
+    ['KEEP_MINUTES', '35792'],
+    ['MAX_JOB_MINUTES', '43200'],
+    ['PORT', '65536'],
     ['MAX_JOB_MINUTES', '1.5'],
     ['ENGINE', 'other'],
   ])('refuses %s=%s', (name, value) => {
     expect(() => readConfig({ [name]: value })).toThrow(name);
+  });
+
+  it('accepts the most minutes that a timer of Node can wait, and throws with the range for a value over it', () => {
+    expect(readConfig({ KEEP_MINUTES: '35791', MAX_JOB_MINUTES: '35791' })).toMatchObject({
+      keepMinutes: 35791,
+      maxJobMinutes: 35791,
+    });
+    expect(() => readConfig({ KEEP_MINUTES: '43200' })).toThrow(
+      'KEEP_MINUTES must be a whole number from 1 to 35791, not "43200"',
+    );
   });
 
   it('accepts exactly one file of the largest size as MAX_WAITING_BYTES', () => {

@@ -13,14 +13,15 @@ services:
       API_KEY: ${API_KEY:-}
       # Origins that may call the API from a browser, separated by commas.
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
-      # Minutes that an upload that no job has taken, and a finished job with the results of the job, are kept. Unset means 60.
+      # Minutes that an upload that no job has taken, and a finished job with the results of the job, are kept, from 1 to 35791.
+      # Unset means 60.
       KEEP_MINUTES: ${KEEP_MINUTES:-}
       # Jobs that may wait while another runs. Unset means 10.
       MAX_QUEUE: ${MAX_QUEUE:-}
       # Bytes that all the uploads that wait for a job or are used by a job that has not ended may hold together, at least
       # 209715200 (200 MB). Unset means 2 GiB.
       MAX_WAITING_BYTES: ${MAX_WAITING_BYTES:-}
-      # Minutes that a job may run before it ends as FAILED, at least 1. Unset means 120.
+      # Minutes that a job may run before it ends as FAILED, from 1 to 35791. Unset means 120.
       MAX_JOB_MINUTES: ${MAX_JOB_MINUTES:-}
       # "stand-in" replaces the models with fixed results, to try the setup. Unset means "real".
       ENGINE: ${ENGINE:-}

@@ -6,7 +6,7 @@
 
 **Architecture:** An Express server holds the graph, a plain HTTP upload endpoint and a subscription socket. Jobs wait in a line in memory and run one at a time in a worker thread that is ended after each job. The worker calls two engines, which are thin wiring around `fortissimo-core` (every rule that decides a result) and `homr-web/node` (reading pages). Tests replace the engines with stand-ins.
 
-**Tech Stack:** Node 24.18.1, TypeScript, ESM, `@apollo/server` 5 with `@as-integrations/express5`, Express 5, `graphql-ws`, `@graphql-codegen/cli`, `onnxruntime-node` 1.31.1, `demucs-web` 1.0.2, `@spotify/basic-pitch` 1.0.1, `tesseract.js` 7.0.0, `jsdom`, `busboy`, ffmpeg, Biome 2.6.10, Vitest 5.1.2. Every package at an exact version (`npm install --save-exact`).
+**Tech Stack:** Node 24.18.1, TypeScript, ESM, `@apollo/server` 6 (GraphQL 17) with `@as-integrations/express5`, Express 5, `graphql-ws`, `@graphql-codegen/cli`, `onnxruntime-node` 1.31.1, `demucs-web` 1.0.2, `@spotify/basic-pitch` 1.0.1, `tesseract.js` 7.0.0, `jsdom`, `busboy`, ffmpeg, Biome 2.6.10, Vitest 5.1.2. Every package at an exact version (`npm install --save-exact`).
 
 **Spec:** `docs/superpowers/specs/2026-12-20-fortissimo-api-design.md`
 

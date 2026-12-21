@@ -24,7 +24,7 @@ interface Call {
   reject: (e: unknown) => void;
 }
 
-/** A run whose jobs end when the test says so. A job that is aborted rejects, as a real run does. */
+/** A run whose jobs end when the test ends them. A job that is aborted rejects, as a real run does. */
 function fakeRun() {
   const calls: Call[] = [];
   const run: Run = (input, onUpdate, signal) =>
@@ -167,7 +167,7 @@ describe('queue', () => {
     expect(queue.add(recordingInput('c')).state).toBe('QUEUED');
   });
 
-  it('cancels a waiting job without running it, and removes its uploads', async () => {
+  it('cancels a waiting job without running it, and removes the uploads of it', async () => {
     const { queue, calls, removed } = setup();
     queue.add(recordingInput('a'));
     const b = queue.add(recordingInput('b'));
@@ -180,19 +180,61 @@ describe('queue', () => {
     expect(queue.get(b.id)?.state).toBe('CANCELLED');
   });
 
-  it('aborts the job that runs when it is cancelled, and starts the next at once', async () => {
+  it('aborts the job that runs when it is cancelled, and starts the next once the aborted run has settled', async () => {
     const { queue, calls, removed } = setup();
     const a = queue.add(recordingInput('a'));
     const b = queue.add(recordingInput('b'));
     expect(queue.cancel(a.id)?.state).toBe('CANCELLED');
     expect(calls[0]?.signal.aborted).toBe(true);
     expect(removed).toEqual(['id-a']);
+    await flush();
     expect(queue.get(b.id)?.state).toBe('RUNNING');
     expect(calls).toHaveLength(2);
-    await flush();
     // The rejection of the aborted run changes nothing.
     expect(queue.get(a.id)?.state).toBe('CANCELLED');
     expect(queue.get(a.id)?.failure).toBeUndefined();
+  });
+
+  /** A run that ignores the signal and settles only when the test settles it, as a thread inside native code does. */
+  function stubbornRun() {
+    const settles: (() => void)[] = [];
+    const run: Run = (_input, _onUpdate, _signal) =>
+      new Promise<JobResult>((_, reject) => settles.push(() => reject(new Error('ended'))));
+    return { run, settles };
+  }
+
+  it('keeps the next job waiting at position 1 until the cancelled run has settled', async () => {
+    const { run, settles } = stubbornRun();
+    const queue = createQueue({ run, files: fakeFiles().files, maxQueue: 3, keepMinutes: 10 });
+    const a = queue.add(recordingInput('a'));
+    const b = queue.add(recordingInput('b'));
+    expect(queue.cancel(a.id)?.state).toBe('CANCELLED');
+    await flush();
+    expect(queue.get(b.id)?.state).toBe('QUEUED');
+    expect(queue.position(b.id)).toBe(1);
+    expect(settles).toHaveLength(1);
+    settles[0]?.();
+    await flush();
+    expect(queue.get(b.id)?.state).toBe('RUNNING');
+    expect(settles).toHaveLength(2);
+  });
+
+  it('does not close before the run of a cancelled job has settled', async () => {
+    const { run, settles } = stubbornRun();
+    const queue = createQueue({ run, files: fakeFiles().files, maxQueue: 3, keepMinutes: 10 });
+    const a = queue.add(recordingInput('a'));
+    queue.add(recordingInput('b'));
+    queue.cancel(a.id);
+    let closed = false;
+    const closing = queue.close().then(() => {
+      closed = true;
+    });
+    await flush();
+    expect(closed).toBe(false);
+    settles[0]?.();
+    await closing;
+    expect(closed).toBe(true);
+    expect(settles).toHaveLength(1);
   });
 
   it('ignores a result that arrives after the job was cancelled', async () => {
@@ -333,6 +375,19 @@ describe('queue', () => {
     it('leaves no listener behind when the reader stops early, even while it waits', async () => {
       const { queue, calls } = setup();
       const job = queue.add(recordingInput('a'));
+      // Readers are kept as functions in sets; count those that are added and not removed.
+      let net = 0;
+      const add = Set.prototype.add;
+      const remove = Set.prototype.delete;
+      vi.spyOn(Set.prototype, 'add').mockImplementation(function (this: Set<unknown>, value) {
+        if (typeof value === 'function') net++;
+        return add.call(this, value);
+      });
+      vi.spyOn(Set.prototype, 'delete').mockImplementation(function (this: Set<unknown>, value) {
+        if (typeof value === 'function' && this.has(value)) net--;
+        return remove.call(this, value);
+      });
+      const readers = () => net;
       const iterator = queue.updates(job.id);
       await iterator.next();
       const waiting = iterator.next();
@@ -340,7 +395,7 @@ describe('queue', () => {
       expect(await waiting).toEqual({ done: true, value: undefined });
       calls[0]?.onUpdate({ step: 'tools', fraction: 0 });
       expect(await iterator.next()).toEqual({ done: true, value: undefined });
-      expect(queue.listenerCount(job.id)).toBe(0);
+      expect(readers()).toBe(0);
     });
   });
 

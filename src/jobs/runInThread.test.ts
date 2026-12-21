@@ -32,14 +32,14 @@ describe('runInThread', () => {
     expect(threads()).toBe(before);
   });
 
-  it('gives a backing that is a whole buffer of its own', async () => {
+  it('gives a backing that is a whole buffer, not a part of one', async () => {
     const result = await run(recording('song.mp3'), ignore, never);
     if (result.kind !== 'recording') throw new Error('Expected a recording.');
     expect(result.backing.byteOffset).toBe(0);
     expect(result.backing.byteLength).toBe(result.backing.buffer.byteLength);
   });
 
-  it('resolves a sheet with its pages in the updates', async () => {
+  it('resolves a sheet with the pages in the updates', async () => {
     const updates: EngineUpdate[] = [];
     const result = await run(sheet('score.pdf'), (u) => updates.push(u), never);
     expect(result).toMatchObject({ kind: 'sheet', title: 'Stand-in piece', hardToRead: false });
@@ -70,7 +70,7 @@ describe('runInThread', () => {
     expect(threads()).toBe(before);
   });
 
-  it('ends a job that is aborted within a second, and its thread', async () => {
+  it('ends a job that is aborted within a second, and the thread of it', async () => {
     const before = threads();
     const controller = new AbortController();
     const started = Date.now();
@@ -127,7 +127,7 @@ describe('runInThread', () => {
       await queue.close();
     });
 
-    it('ends the thread of a job that is cancelled, removes its uploads and starts the next job', async () => {
+    it('ends the thread of a job that is cancelled, removes the uploads and starts the next job after it', async () => {
       const before = threads();
       const { files, removed } = fakeFiles();
       const queue = createQueue({ run, files, maxQueue: 3, keepMinutes: 10 });
@@ -136,7 +136,14 @@ describe('runInThread', () => {
       await until(() => threads() === before + 1);
       expect(queue.cancel(slow.id)?.state).toBe('CANCELLED');
       expect(removed).toEqual(['slow.mp3']);
+      // At no moment are two threads alive.
+      let most = 0;
+      const watcher = setInterval(() => {
+        most = Math.max(most, threads() - before);
+      }, 1);
       await until(() => queue.get(next.id)?.state === 'DONE');
+      clearInterval(watcher);
+      expect(most).toBeLessThanOrEqual(1);
       expect(queue.get(slow.id)?.state).toBe('CANCELLED');
       expect(threads()).toBe(before);
       await queue.close();

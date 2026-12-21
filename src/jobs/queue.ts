@@ -40,7 +40,7 @@ interface Options {
   now?: () => number;
 }
 
-export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now }: Options) {
+export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now }: Options): Queue {
   // A job is replaced, never changed, so that what an iterator yielded stays as it was.
   const jobs = new Map<string, Job>();
   const waiting: string[] = [];
@@ -117,10 +117,10 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
   };
 
   const cancelRunning = () => {
-    if (!running) return;
+    if (!running || jobs.get(running.id)?.state !== 'RUNNING') return;
     const { id, controller } = running;
-    // The next job starts at once; the aborted run ends the thread on its own.
-    running = undefined;
+    // The job is over at once, but `running` stays set until the aborted run has settled,
+    // so that the next job starts only after the thread of this one has ended.
     end(id, 'CANCELLED');
     controller.abort(new Error('The job was cancelled.'));
   };
@@ -151,7 +151,6 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
         end(id, 'CANCELLED');
       } else {
         cancelRunning();
-        next();
       }
       return jobs.get(id);
     },
@@ -203,8 +202,5 @@ export function createQueue({ run, files, maxQueue, keepMinutes, now = Date.now 
       timers.clear();
       await last?.settled;
     },
-
-    /** For tests: how many readers still wait for changes of a job. */
-    listenerCount: (id: string) => listeners.get(id)?.size ?? 0,
-  } satisfies Queue & { listenerCount(id: string): number };
+  };
 }

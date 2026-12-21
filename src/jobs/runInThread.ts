@@ -18,13 +18,13 @@ export interface WorkerData {
   input: JobInput;
 }
 
-/** What the thread sends. An error crosses as its reason, because a class does not cross a thread. */
+/** What the thread sends. An error crosses as the reason of it, because a class does not cross a thread. */
 export type FromWorker =
   | { type: 'update'; update: EngineUpdate }
   | { type: 'result'; result: JobResult }
   | { type: 'error'; reason: FailureReason };
 
-/** Every reason, so that the compiler says when one is added. */
+/** Every reason, so that a reason that is added makes the build fail. */
 const REASONS = {
   unsupported: true,
   download: true,
@@ -84,7 +84,7 @@ function readResult(value: unknown, input: JobInput): JobResult | undefined {
   return { kind: 'recording', notes: notes as SungNote[], beats: grid, backing };
 }
 
-/** Runs each job in a thread of its own, and ends the thread with the job, which is what frees the models. */
+/** Runs each job in a separate thread, and ends the thread with the job, which is what frees the models. */
 export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run {
   return (input, onUpdate, signal) =>
     new Promise<JobResult>((resolve, reject) => {
@@ -97,7 +97,7 @@ export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run
         if (ended) return;
         ended = true;
         signal.removeEventListener('abort', onAbort);
-        // The job ends once the thread has, so that the next one never meets two sets of models.
+        // The job ends once the thread has, so that two sets of models are never in memory together.
         worker.terminate().then(settle, settle);
       };
       const fail = (reason: FailureReason) => finish(() => reject(new EngineError(reason)));

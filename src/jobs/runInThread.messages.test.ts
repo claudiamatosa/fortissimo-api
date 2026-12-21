@@ -5,7 +5,7 @@ import type { StoredFile } from '../files/fileStore.ts';
 import { runInThread } from './runInThread.ts';
 import type { JobInput } from './types.ts';
 
-/** A thread that does what the test says, so that what it sends can be wrong. */
+/** A thread that sends what the test emits, so that what it sends can be wrong. */
 const fakes = vi.hoisted(() => ({ made: [] as unknown[] }));
 
 vi.mock('node:worker_threads', async () => {
@@ -80,7 +80,7 @@ describe('runInThread, with messages that may be wrong', () => {
     expect(outcome).toMatchObject({ reason: 'failed' });
   });
 
-  it('rebuilds an EngineError from its reason', async () => {
+  it('rebuilds an EngineError from the reason', async () => {
     const outcome = await endsAs(recording, (t) => t.emit('message', { type: 'error', reason: 'too-long' }));
     expect(outcome).toBeInstanceOf(EngineError);
     expect(outcome).toMatchObject({ reason: 'too-long' });

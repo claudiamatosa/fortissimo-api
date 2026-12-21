@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FileStore, openFileStore, TooLarge, TooManyBytes, TooManyWaiting } from './fileStore.ts';
@@ -125,6 +125,15 @@ describe('openFileStore', () => {
     await openFileStore(fresh);
 
     expect(await readdir(join(fresh, 'files'))).toEqual([]);
+  });
+
+  it('issues absolute paths, also for a folder given as a relative path', async () => {
+    // The reader of sheet music opens files by path in another thread, and the working folder may change.
+    const relativeStore = await openFileStore(relative(process.cwd(), dir));
+    const file = await relativeStore.add('a', Readable.from([Buffer.from('x')]), 10);
+
+    expect(isAbsolute(file.path)).toBe(true);
+    expect(file.path).toBe(join(dir, 'files', file.id));
   });
 });
 

@@ -198,7 +198,7 @@ enum FailureReason {
   READING_DOWNLOAD
 
   """
-  A file is larger than `Limits.fileBytes`, the files are larger than `Limits.fileBytes` together, there are more files or pages than `Limits.files`, or a picture is too large to be read.
+  A file is larger than `Limits.fileBytes`, there are more files or pages than `Limits.files`, or a picture is too large to be read.
   """
   TOO_LARGE
 

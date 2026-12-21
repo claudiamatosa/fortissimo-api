@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { chmod, mkdir, open, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { annotateSheet } from '@claudiamatosa/fortissimo-core/sheet/annotate';
@@ -10,6 +10,7 @@ import { MODELS, type Progress, ReadError, type ReadResult } from '@claudiamatos
 import { JSDOM } from 'jsdom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredFile } from '../files/fileStore.ts';
+import { describeError } from '../log.ts';
 import { tempDir } from '../test/tempDir.ts';
 import type { Model } from './models.ts';
 import { type SheetParts, sheetEngine } from './sheet.ts';
@@ -50,7 +51,7 @@ const result = (extra: Partial<ReadResult> = {}): ReadResult => ({
 /** What the fake parts did, in order, and what was passed to the reader. */
 function fakeParts(
   options: {
-    read?: (blobs: Blob[], signal: AbortSignal | undefined, progress: (p: Progress) => void) => Promise<ReadResult>;
+    read?: (paths: string[], signal: AbortSignal | undefined, progress: (p: Progress) => void) => Promise<ReadResult>;
     words?: () => Promise<Word[][]>;
     closeReader?: () => void;
     closeStrips?: () => Promise<void>;
@@ -58,7 +59,8 @@ function fakeParts(
   } = {},
 ) {
   const events: string[] = [];
-  const blobs: Blob[][] = [];
+  /** What each read was given: only text, the paths of the files. */
+  const given: string[][] = [];
   const bytes = new Map<string, Uint8Array | ArrayBuffer>();
   const parts: SheetParts = {
     modelPath: async (model: Model, _dir, reason, onBytes) => {
@@ -73,9 +75,13 @@ function fakeParts(
       return {
         read: async (pages, { signal } = {}) => {
           events.push('read');
-          blobs.push([pages].flat());
+          const paths = [pages].flat().map((page) => {
+            if (typeof page !== 'string') throw new Error('The reader was given something other than a path.');
+            return page;
+          });
+          given.push(paths);
           const progress = (p: Progress) => readerOptions.onProgress?.(p);
-          return (options.read ?? (async () => result()))([pages].flat(), signal, progress);
+          return (options.read ?? (async () => result()))(paths, signal, progress);
         },
         close: () => {
           events.push('close reader');
@@ -94,7 +100,7 @@ function fakeParts(
       },
     }),
   };
-  return { parts, events, blobs, bytes };
+  return { parts, events, given, bytes };
 }
 
 const reasonOf = (promise: Promise<unknown>) =>
@@ -114,7 +120,7 @@ afterEach(() => {
 describe('sheetEngine', () => {
   it('reports the steps in order, each ending at 1, with the number of pages once known', async () => {
     const { parts } = fakeParts({
-      read: async (_blobs, _signal, progress) => {
+      read: async (_paths, _signal, progress) => {
         progress({ step: 'pages', done: 1, total: 2 });
         progress({ step: 'pages', done: 2, total: 2 });
         return result();
@@ -145,15 +151,28 @@ describe('sheetEngine', () => {
     expect(new TextDecoder().decode(bytes.get('segmentation') as Uint8Array)).toBe('%PDF-1.7 a score');
   });
 
-  it('hands the files to the reader as blobs, in order', async () => {
+  it('hands the paths of the stored files to the reader, in order, and no bytes', async () => {
     const second = join(dir, 'second.png');
     await writeFile(second, 'picture');
-    const { parts, blobs } = fakeParts();
+    const { parts, given } = fakeParts();
     await sheetEngine('/models', parts)([first, stored(second)], () => {}, never);
-    expect(blobs).toHaveLength(1);
-    expect(await Promise.all(blobs[0].map((blob) => blob.text()))).toEqual(['%PDF-1.7 a score', 'picture']);
-    // homr-web posts them to a separate thread, and a blob that is backed by a file can't be posted to another thread.
-    expect(() => blobs[0].map((blob) => structuredClone(blob))).not.toThrow();
+    expect(given).toEqual([[first.path, second]]);
+  });
+
+  it('opens no upload in this thread: a file that only the thread of the reader could open is passed on as a path', async () => {
+    // The mode 000 leaves the size readable (stat needs the folder only) and makes any open in this process fail.
+    const path = join(dir, 'closed-to-this-thread.pdf');
+    await writeFile(path, '%PDF-1.7');
+    await chmod(path, 0o000);
+    try {
+      const { parts, given } = fakeParts();
+      await expect(sheetEngine('/models', parts)([stored(path)], () => {}, never)).resolves.toMatchObject({
+        kind: 'sheet',
+      });
+      expect(given).toEqual([[path]]);
+    } finally {
+      await chmod(path, 0o600);
+    }
   });
 
   it('writes the facts from core into the MusicXML, and returns them as fields', async () => {
@@ -322,8 +341,8 @@ describe('sheetEngine', () => {
       // homr-web gives the kind unreadable for each of these.
       const seen: number[] = [];
       const { parts, events } = fakeParts({
-        read: async (blobs) => {
-          seen.push(blobs[0].size);
+        read: async (paths) => {
+          seen.push((await stat(paths[0])).size);
           throw new ReadError('unreadable', 'The file could not be read.');
         },
       });
@@ -333,30 +352,69 @@ describe('sheetEngine', () => {
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
     });
 
-    it('fails as unreadable for a file that is removed after the sizes were checked', async () => {
-      const path = join(dir, 'vanishing.pdf');
-      await writeFile(path, '%PDF-1.7');
-      const { parts, blobs } = fakeParts();
-      const inner = parts.modelPath;
-      parts.modelPath = async (...args) => {
-        await rm(path, { force: true });
-        return inner(...args);
-      };
-      const run = sheetEngine('/models', parts)([stored(path)], () => {}, never);
-      expect(await reasonOf(run)).toBe('unreadable');
-      expect(blobs).toEqual([]);
-    });
+    describe('a file that the thread of the reader can not open', () => {
+      /** A reader that fails as homr-web does for a file it can't open: the cause holds only code, errno and syscall. */
+      const failingWith = (cause: unknown) =>
+        fakeParts({
+          read: async () => {
+            throw new ReadError('unreadable', "File 1 can't be opened", 1, { cause });
+          },
+        });
 
-    describe('a file that can not be opened', () => {
-      it('fails as unreadable for a folder, from the size check or from the read', async () => {
-        const folder = join(dir, 'a-folder.pdf');
-        await mkdir(folder, { recursive: true });
-        const { parts, blobs } = fakeParts();
-        // The size of a folder is small, so the read is where it fails.
-        expect(await reasonOf(sheetEngine('/models', parts)([stored(folder)], () => {}, never))).toBe('unreadable');
-        expect(blobs).toEqual([]);
+      it.each([
+        ['ENOENT', { code: 'ENOENT', errno: -2, syscall: 'stat' }],
+        ['EISDIR', { code: 'EISDIR', errno: -21, syscall: 'read' }],
+      ])('fails as unreadable for %s, a bad upload, with no line about it', async (_code, cause) => {
+        const output = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { parts, events } = failingWith(cause);
+        const error = await sheetEngine('/models', parts)([first], () => {}, never).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(EngineError);
+        expect(error).toMatchObject({ reason: 'unreadable' });
+        expect(output).not.toHaveBeenCalled();
+        expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
       });
 
+      it.each([
+        ['EACCES', 'open'],
+        ['EPERM', 'open'],
+        ['EIO', 'read'],
+        ['EMFILE', 'open'],
+        ['ENFILE', 'open'],
+        ['ENOMEM', 'read'],
+        ['ENOTREG', 'stat'],
+        ['EUNKNOWNTOTHISTEST', 'fstat'],
+      ])(
+        'fails as failed for %s, a fault of the server, described for the log by the code and the call only',
+        async (code, syscall) => {
+          const output = vi.spyOn(console, 'warn').mockImplementation(() => {});
+          const { parts, events } = failingWith({ code, errno: -1, syscall });
+          const error = await sheetEngine('/models', parts)([first], () => {}, never).catch((e: unknown) => e);
+          expect(error).toBeInstanceOf(EngineError);
+          expect(error).toMatchObject({ reason: 'failed' });
+          // The line of the job holds describeError of the failure (src/jobs/worker.ts and queue.ts).
+          const line = describeError(error);
+          expect(line).toContain(`(cause: ${code} ${syscall})`);
+          expect(line).not.toContain("can't be opened");
+          expect(line).not.toContain(first.path);
+          expect(output).not.toHaveBeenCalled();
+          expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
+        },
+      );
+
+      it('fails as failed for a cause with a code that is not a word of Node, which is not written to the log', async () => {
+        const { parts } = failingWith({ code: 'text of a file', syscall: 'open' });
+        const error = await sheetEngine('/models', parts)([first], () => {}, never).catch((e: unknown) => e);
+        expect(error).toMatchObject({ reason: 'failed' });
+        expect(describeError(error)).not.toContain('text of a file');
+      });
+
+      it('maps a ReadError without a cause by the kind, as core does', async () => {
+        const { parts } = failingWith(undefined);
+        expect(await reasonOf(sheetEngine('/models', parts)([first], () => {}, never))).toBe('unreadable');
+      });
+    });
+
+    describe('a file that can not be measured', () => {
       it('fails as failed, with the error as cause and one warning, when the size can not be read (EACCES)', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const closed = join(dir, 'closed-folder');
@@ -375,24 +433,6 @@ describe('sheetEngine', () => {
           expect(String(warn.mock.calls[0])).toContain('EACCES');
         } finally {
           await chmod(closed, 0o700);
-        }
-      });
-
-      it('fails as failed, with the error as cause and one warning, when the file can not be read (EACCES)', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const path = join(dir, 'locked.pdf');
-        await writeFile(path, '%PDF-1.7');
-        await chmod(path, 0o000);
-        try {
-          const { parts, blobs } = fakeParts();
-          const error = await sheetEngine('/models', parts)([stored(path)], () => {}, never).catch((e: unknown) => e);
-          expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
-          expect(blobs).toEqual([]);
-          expect(warn).toHaveBeenCalledTimes(1);
-          expect(String(warn.mock.calls[0])).toContain('EACCES');
-          expect(String(warn.mock.calls[0])).not.toContain('%PDF');
-        } finally {
-          await chmod(path, 0o600);
         }
       });
 
@@ -420,49 +460,37 @@ describe('sheetEngine', () => {
       expect(events).toEqual([]);
     });
 
-    it('fails as too-large for files that are each under the limit and over it together, before any model or file', async () => {
-      const half = SHEET_LIMITS.fileBytes / 2;
-      const paths = [join(dir, 'half-1.pdf'), join(dir, 'half-2.pdf')];
+    it('reads files that are each under the limit and over it together, because no file is held in memory', async () => {
+      // Sparse files: they take no room on disk.
+      const paths = [join(dir, 'large-1.pdf'), join(dir, 'large-2.pdf')];
       for (const path of paths) {
         const handle = await open(path, 'w');
-        await handle.truncate(half + 1);
+        await handle.truncate(SHEET_LIMITS.fileBytes - 1);
         await handle.close();
       }
-      const { parts, events, blobs } = fakeParts();
-      expect(await reasonOf(sheetEngine('/models', parts)(paths.map(stored), () => {}, never))).toBe('too-large');
-      expect(events).toEqual([]);
-      expect(blobs).toEqual([]);
+      const { parts, given } = fakeParts();
+      await expect(sheetEngine('/models', parts)(paths.map(stored), () => {}, never)).resolves.toMatchObject({
+        kind: 'sheet',
+      });
+      expect(given).toEqual([paths]);
     });
 
     it('goes by the size on disk, not by the size recorded in the store', async () => {
       const path = join(dir, 'huge-1.pdf');
       const handle = await open(path, 'w');
-      await handle.truncate(SHEET_LIMITS.fileBytes);
+      await handle.truncate(SHEET_LIMITS.fileBytes + 1);
       await handle.close();
       const { parts, events } = fakeParts();
-      const files = [{ ...stored(path), bytes: 1 }, first];
+      const files = [{ ...stored(path), bytes: 1 }];
       expect(await reasonOf(sheetEngine('/models', parts)(files, () => {}, never))).toBe('too-large');
       expect(events).toEqual([]);
     });
 
-    it('reads files that add up to exactly the limit', async () => {
-      const half = SHEET_LIMITS.fileBytes / 2;
-      const paths = [join(dir, 'exact-1.pdf'), join(dir, 'exact-2.pdf')];
-      for (const path of paths) {
-        const handle = await open(path, 'w');
-        await handle.truncate(half);
-        await handle.close();
-      }
-      const { parts, blobs } = fakeParts();
-      await sheetEngine('/models', parts)(paths.map(stored), () => {}, never);
-      expect(blobs[0].map((blob) => blob.size)).toEqual([half, half]);
-    });
-
     it('reads as many files as the limit allows', async () => {
-      const { parts, blobs } = fakeParts();
+      const { parts, given } = fakeParts();
       const files = Array.from({ length: SHEET_LIMITS.files }, () => first);
       await sheetEngine('/models', parts)(files, () => {}, never);
-      expect(blobs[0]).toHaveLength(SHEET_LIMITS.files);
+      expect(given[0]).toHaveLength(SHEET_LIMITS.files);
     });
 
     it('fails as too-large for a file over the limit, before any model is asked for', async () => {
@@ -481,9 +509,9 @@ describe('sheetEngine', () => {
       const handle = await open(path, 'w');
       await handle.truncate(SHEET_LIMITS.fileBytes);
       await handle.close();
-      const { parts, blobs } = fakeParts();
+      const { parts, given } = fakeParts();
       await sheetEngine('/models', parts)([stored(path)], () => {}, never);
-      expect(blobs[0][0].size).toBe(SHEET_LIMITS.fileBytes);
+      expect(given).toEqual([[path]]);
     });
   });
 
@@ -491,7 +519,7 @@ describe('sheetEngine', () => {
     it('stops reading as soon as the quarters are over the limit and pages remain, with too-long', async () => {
       let stopped: unknown;
       const { parts, events } = fakeParts({
-        read: (_blobs, signal, progress) =>
+        read: (_paths, signal, progress) =>
           new Promise((_, reject) => {
             signal?.addEventListener('abort', () => {
               stopped = signal.reason;
@@ -509,7 +537,7 @@ describe('sheetEngine', () => {
 
     it('reads the last page, because nothing is saved by stopping', async () => {
       const { parts } = fakeParts({
-        read: async (_blobs, signal, progress) => {
+        read: async (_paths, signal, progress) => {
           progress({ step: 'pages', done: 3, total: 3, quarters: MOST_QUARTERS * 2 });
           expect(signal?.aborted).toBe(false);
           return result();
@@ -613,7 +641,7 @@ describe('sheetEngine', () => {
     it('passes the stop to the reader, and rejects with the reason of the signal', async () => {
       const controller = new AbortController();
       const { parts, events } = fakeParts({
-        read: (_blobs, signal) =>
+        read: (_paths, signal) =>
           new Promise((_, reject) => {
             signal?.addEventListener('abort', () => reject(new Error('The read was stopped')));
             controller.abort(reason);
@@ -640,7 +668,7 @@ describe('sheetEngine', () => {
       const controller = new AbortController();
       let given: AbortSignal | undefined;
       const { parts } = fakeParts({
-        read: async (_blobs, signal) => {
+        read: async (_paths, signal) => {
           given = signal;
           return result();
         },

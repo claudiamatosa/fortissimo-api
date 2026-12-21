@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -76,7 +76,8 @@ export class TooLarge extends Error {
 
 /** Empties the folder first: files from before a restart belong to no job. */
 export async function openFileStore(dir: string, options: StoreOptions = {}): Promise<FileStore> {
-  const folder = join(dir, 'files');
+  // Absolute, so that a file opened by path in another thread is the same file whatever the working folder.
+  const folder = resolve(dir, 'files');
   await rm(folder, { recursive: true, force: true });
   await mkdir(folder, { recursive: true });
 

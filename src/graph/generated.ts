@@ -41,7 +41,7 @@ export type FailureReason =
   | 'SOUND'
   /** A time signature that cannot be used was found. */
   | 'TIME_SIGNATURE'
-  /** A file is larger than `Limits.fileBytes`, the files are larger than `Limits.fileBytes` together, there are more files or pages than `Limits.files`, or a picture is too large to be read. */
+  /** A file is larger than `Limits.fileBytes`, there are more files or pages than `Limits.files`, or a picture is too large to be read. */
   | 'TOO_LARGE'
   /** The music is longer than `Limits.seconds`. */
   | 'TOO_LONG'

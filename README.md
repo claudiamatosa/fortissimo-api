@@ -70,7 +70,7 @@ What counts toward the limit `mem_limit: 4g` (and `memswap_limit: 4g`, so that s
 
 On macOS, a recording of two minutes peaks at about 4 GB while it is separated. The memory figures of `npm run test:real` need `MallocLargeCache=0`, which the script sets: without it freed blocks stay in a cache of the system, and the process shows 700 MB or more after a job that has ended. A server run directly on macOS holds about 2.2 to 2.4 GB after several jobs, and that memory is reused by the next job, not added to. On Linux, the container sets the equivalent for glibc, `MALLOC_MMAP_THRESHOLD_=131072`.
 
-Reading sheet music takes about 1.7 to 1.8 GB at the peak and about 0.8 to 0.9 GB after a job on macOS, and about 12 to 18 seconds a page (19 to 65 seconds for the pieces of two to five pages that were measured). The files of one sheet music job may add up to 200 MB, and each is held in memory while they are read, because homr-web posts them to a separate thread, and a blob that is backed by a file can't be posted to another thread.
+Reading sheet music takes about 1.7 to 1.8 GB at the peak and about 0.8 to 0.9 GB after a job on macOS, and about 12 to 18 seconds a page (19 to 65 seconds for the pieces of two to five pages that were measured). The files of a sheet music job are not held in memory together: the server gives homr-web the path of each file, and the thread of the reader opens the files one after another, so it holds the bytes of one file at a time, 200 MB at the most, with the pages drawn from it. The main thread and the thread of the job hold none of the bytes.
 
 The real tests of sheet music read these in the folder `REAL_FILES`:
 

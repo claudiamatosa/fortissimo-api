@@ -39,46 +39,44 @@ function xmlParser() {
 const openError = (error: unknown) => openUploadError(error, 'unreadable');
 
 /**
- * Rejects with `too-large` for too many files, for a file over the limit, or for files that are over it together,
- * and with `unreadable` (or `failed`, see `openError`) for a file that can't be opened, before any model is asked for. The total is capped because
- * the files are held in memory while they are read: a blob that is backed by a file can't be posted to the thread of
- * the reader. The sizes are those on disk, which are the bytes that get read.
+ * Rejects with `too-large` for too many files or for a file over the limit, and with `unreadable` (or `failed`, see
+ * `openError`) for a file that can't be measured, before any model is asked for. The sizes are those on disk, which
+ * are the bytes that get read. The files are not limited together: the thread of the reader holds one at a time, and
+ * `MAX_WAITING_BYTES` limits what the uploads of all jobs hold on disk.
  */
 async function checkLimits(files: StoredFile[]): Promise<void> {
   if (files.length > SHEET_LIMITS.files) throw new EngineError('too-large');
-  let total = 0;
   for (const { path } of files) {
     const { size } = await stat(path).catch((error: unknown) => {
       throw openError(error);
     });
-    total += size;
-    if (size > SHEET_LIMITS.fileBytes || total > SHEET_LIMITS.fileBytes) throw new EngineError('too-large');
+    if (size > SHEET_LIMITS.fileBytes) throw new EngineError('too-large');
   }
 }
 
-/**
- * The files as blobs in memory, read one after another so that a stop part-way holds as little as possible. homr-web
- * posts them to a separate thread, and a blob backed by a file (`openAsBlob`) can't be posted to another thread. A blob
- * copies the bytes it is made from, so each buffer is let go as soon as the blob of that buffer exists. A file that can't be read
- * (for example one removed after the sizes were checked) fails with the error that `openError` returns.
- */
-async function blobsOf(files: StoredFile[], signal: AbortSignal): Promise<Blob[]> {
-  const blobs: Blob[] = [];
-  for (const { path } of files) {
-    signal.throwIfAborted();
-    const bytes = await readFile(path).catch((error: unknown) => {
-      throw openError(error);
-    });
-    blobs.push(new Blob([bytes]));
-  }
-  return blobs;
+/** The code and the call of a system error that homr-web gives as the cause of a ReadError, if there is one. */
+function systemCauseOf(error: ReadError): { code: string; syscall?: string } | undefined {
+  const { code, syscall } = (error.cause ?? {}) as { code?: unknown; syscall?: unknown };
+  if (typeof code !== 'string') return undefined;
+  return { code, ...(typeof syscall === 'string' && { syscall }) };
 }
 
 /**
- * The EngineError for an error of the reader. For a fault of the server (a model that does not load, no memory) the
- * message is a fixed text, because it is logged, and the message of the reader could hold text of a page.
+ * The EngineError for an error of the reader. A file that the thread of the reader could not open is a bad upload when
+ * it is not there or is a folder (`unreadable`), and a fault of the server for any other system error, such as no
+ * permission, too many open files or a pipe (`failed`), with the code and the call as the cause for the log. For a
+ * fault of the server the message is a fixed text, because it is logged, and the message of the reader could hold text
+ * of a page.
  */
 function fromReadError(error: ReadError): EngineError {
+  const cause = systemCauseOf(error);
+  if (cause) {
+    if (cause.code === 'ENOENT' || cause.code === 'EISDIR') return new EngineError('unreadable', error.message);
+    const failure = new EngineError('failed', 'A file of an upload could not be opened by the reader of the music.');
+    // describeError writes only the code and the call of this error, and only when the code is a word of Node.
+    failure.cause = Object.assign(new Error('A system error.'), cause);
+    return failure;
+  }
   const reason = failureOfReadError(error.kind);
   return new EngineError(
     reason,
@@ -174,9 +172,12 @@ export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}):
       let read: Awaited<ReturnType<typeof reader.read>>;
       try {
         report('pages', 0);
-        read = await reader.read(await blobsOf(files, signal), {
-          signal: reading.signal,
-        });
+        // The thread of the reader opens each file by path, one after another, so this thread never holds the bytes.
+        // The paths are made by the store from generated IDs, never from a client.
+        read = await reader.read(
+          files.map(({ path }) => path),
+          { signal: reading.signal },
+        );
       } catch (error) {
         if (signal.aborted) throw signal.reason;
         if (reading.signal.reason instanceof EngineError) throw reading.signal.reason;

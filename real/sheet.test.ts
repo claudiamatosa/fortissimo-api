@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { SHEET_STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
 import { describe, expect, it } from 'vitest';
@@ -204,6 +204,23 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
         expectNothingRunning(before);
       },
     );
+
+    it('fails as failed for a file that the thread of the reader can not open, with only the code and the call as the cause', async () => {
+      await mkdir(odd, { recursive: true });
+      const path = join(odd, 'closed.pdf');
+      await writeFile(path, '%PDF-1.7');
+      // The size can still be read, so the job gets past the checks, and the thread of the reader fails to open it.
+      await chmod(path, 0o000);
+      try {
+        const before = threads();
+        const error = await runJob('closed.pdf', [stored(path)]).catch((e: unknown) => e);
+        expect(error).toMatchObject({ reason: 'failed', message: expect.stringContaining('(cause: EACCES open)') });
+        expect((error as Error).message).not.toContain(path);
+        expectNothingRunning(before);
+      } finally {
+        await chmod(path, 0o600);
+      }
+    });
 
     it.each([
       ['text renamed .pdf', 'text.pdf', () => Buffer.from('These are only some words, not a score.\n')],

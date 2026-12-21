@@ -20,7 +20,7 @@ export async function startServer(overrides: Partial<Config> = {}, parts: Parts 
   await mkdir(root, { recursive: true });
   const dataDir = await mkdtemp(join(root, 'e2e-'));
   const config = { ...readConfig({ PORT: '0', ENGINE: 'stand-in', DATA_DIR: dataDir }), ...overrides };
-  const server = await createServer(config, parts);
+  const server = await createServer(config, { host: '127.0.0.1', ...parts });
   const test: TestServer = {
     url: server.url,
     dataDir,

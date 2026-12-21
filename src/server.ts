@@ -27,6 +27,8 @@ export interface Parts {
   fileBytes?: number;
   /** The most uploads that may wait for a job at once, in place of the 200 of the limits. For tests. */
   waitingFiles?: number;
+  /** The address to listen on, in place of every network interface. For tests. */
+  host?: string;
 }
 
 export interface RunningServer {
@@ -112,7 +114,7 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
 
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
-    http.listen(config.port, resolve);
+    http.listen(config.port, parts.host, resolve);
   });
   const { port } = http.address() as AddressInfo;
 

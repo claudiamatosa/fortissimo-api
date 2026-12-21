@@ -4,6 +4,7 @@ import { AUDIO_MODELS } from '@claudiamatosa/fortissimo-core/engine/models';
 import { MODELS } from '@claudiamatosa/homr-web/node';
 import { buildSchema, type GraphQLEnumType, parse, validate } from 'graphql';
 import { describe, expect, it } from 'vitest';
+import { MOST_ALIASES } from '../src/graph/aliasLimit.ts';
 
 const root = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -190,7 +191,15 @@ describe('limits-and-failures.md', () => {
   });
 
   it('names the limits with the values of the code', () => {
-    for (const text of ['10 minutes', '200 MB', '200 files', '`MAX_QUEUE`', '`KEEP_MINUTES`', '`MAX_JOB_MINUTES`']) {
+    for (const text of [
+      '10 minutes',
+      '200 MB',
+      '200 files',
+      '`MAX_QUEUE`',
+      '`KEEP_MINUTES`',
+      '`MAX_JOB_MINUTES`',
+      `${MOST_ALIASES} aliases`,
+    ]) {
       expect(limits, text).toContain(text);
     }
   });

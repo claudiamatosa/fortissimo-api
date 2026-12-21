@@ -1,6 +1,7 @@
 import { createClient } from 'graphql-ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { MOST_ALIASES } from '../src/graph/aliasLimit.ts';
 import { SERVER_REASONS, toEnumName } from '../src/graph/schema.ts';
 import { captureLog } from '../src/test/log.ts';
 import { closeServers, graphql, startServer, transcribe, uploaded, waitForState } from './server.ts';
@@ -182,11 +183,18 @@ describe('the place in line', () => {
 });
 
 describe('musicXml', () => {
-  it('can be asked for many times in one request, with the levels still different', async () => {
+  const scoreWith = (count: number) =>
+    `query($id: ID!) { job(id: $id) { result { ... on RecordingScore { ${Array.from(
+      { length: count },
+      (_, i) => `a${i}: musicXml(level: BEGINNER)`,
+    ).join(' ')} } } } }`;
+
+  it(`can be asked for ${MOST_ALIASES} times in one request, with aliases, and the levels still differ`, async () => {
     const { url } = await startServer();
     const id = await transcribe(url, 'song.mp3');
     await waitForState(url, id, ['DONE']);
-    const aliases = Array.from({ length: 500 }, (_, i) => `a${i}: musicXml(level: BEGINNER)`).join(' ');
+    // The aliases a0 to a27, b and e: 30 in all.
+    const aliases = Array.from({ length: MOST_ALIASES - 2 }, (_, i) => `a${i}: musicXml(level: BEGINNER)`).join(' ');
 
     const result = await graphql(
       url,
@@ -194,6 +202,7 @@ describe('musicXml', () => {
       { id },
     );
 
+    expect(result.errors).toBeUndefined();
     const score = result.data.job.result;
     expect(
       new Set(
@@ -204,6 +213,44 @@ describe('musicXml', () => {
     ).toBe(1);
     expect(score.a0).toBe(score.b);
     expect(score.e).toMatch(ROOT);
+  });
+
+  it('responds with a validation error to a request with more aliases than the limit, over HTTP', async () => {
+    const { url } = await startServer();
+    const response = await fetch(`${url}/graphql`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: scoreWith(MOST_ALIASES + 1), variables: { id: 'x' } }),
+    });
+
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { errors: { message: string; extensions: { code: string } }[] };
+    expect(body.errors[0].extensions.code).toBe('GRAPHQL_VALIDATION_FAILED');
+    expect(body.errors[0].message).toContain('aliases');
+    expect((await graphql(url, scoreWith(MOST_ALIASES), { id: 'x' })).errors).toBeUndefined();
+  });
+
+  it('responds with a validation error to a request with more aliases than the limit, over the socket', async () => {
+    const { url } = await startServer();
+    const client = createClient({
+      url: `${url.replace('http', 'ws')}/graphql`,
+      webSocketImpl: WebSocket,
+      retryAttempts: 0,
+    });
+    const run = (query: string) =>
+      new Promise<unknown>((resolve) => {
+        client.subscribe(
+          { query, variables: { id: 'x' } },
+          { next: resolve, error: resolve, complete: () => resolve('complete') },
+        );
+      });
+
+    const over = await run(scoreWith(MOST_ALIASES + 1));
+    const at = await run(scoreWith(MOST_ALIASES));
+    await client.dispose();
+
+    expect(JSON.stringify(over)).toContain('aliases');
+    expect(at).toEqual({ data: { job: null } });
   });
 });
 

@@ -9,6 +9,7 @@ import { SHEET_LIMITS } from '@claudiamatosa/fortissimo-core/sheet/limits';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
+import { specifiedRules, validate } from 'graphql';
 import { useServer } from 'graphql-ws/use/ws';
 import { WebSocketServer } from 'ws';
 import { arrival } from './arrival.ts';
@@ -16,6 +17,7 @@ import type { Config } from './config.ts';
 import { openFileStore } from './files/fileStore.ts';
 import { fileRoutes } from './files/routes.ts';
 import { hasKey, originAllowed, requireKey, requireOrigin } from './graph/access.ts';
+import { aliasLimit } from './graph/aliasLimit.ts';
 import { createResolvers } from './graph/resolvers.ts';
 import { typeDefs } from './graph/schema.ts';
 import { createQueue, type Run } from './jobs/queue.ts';
@@ -97,6 +99,8 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   const socketServer = useServer(
     {
       schema,
+      // graphql-ws validates on its own, with the same rules as Apollo Server below.
+      validate: (schema, document) => validate(schema, document, [...specifiedRules, aliasLimit]),
       // The key of a socket comes in the first message, because a browser can't set a header on a socket.
       onConnect: ({ connectionParams }) =>
         config.apiKey === undefined || hasKey(connectionParams?.authorization, config.apiKey),
@@ -108,6 +112,8 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   const apollo = new ApolloServer({
     schema,
     includeStacktraceInErrorResponses: config.sandbox,
+    // At most 30 aliases of one field: each copy is in the response (see aliasLimit.ts).
+    validationRules: [aliasLimit],
     // main.ts closes everything on a signal; Apollo Server would stop alone and then end the process.
     stopOnTerminationSignals: false,
     plugins: [

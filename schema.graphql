@@ -13,7 +13,7 @@ type Query {
   ): Job
 
   """
-  What the server accepts and how long it keeps things. Read it before sending files.
+  The limits of the server and how long things are kept. Read it before sending files.
   """
   limits: Limits!
 }
@@ -69,16 +69,16 @@ type Subscription {
 }
 
 """
-Where a job is in its life.
+The stage in the life of a job.
 """
 enum JobState {
   """
-  The job is waiting in line. `Job.position` says the place.
+  The job is waiting in line. The place in line is in `Job.position`.
   """
   QUEUED
 
   """
-  The job is being worked on. `Job.step` and `Job.fraction` say how far it is.
+  The job is being worked on. How far it is shown in `Job.step` and `Job.fraction`.
   """
   RUNNING
 
@@ -88,7 +88,7 @@ enum JobState {
   DONE
 
   """
-  The job could not finish, and `Job.failure` says why.
+  The job could not finish, and The reason is in `Job.failure`.
   """
   FAILED
 
@@ -153,7 +153,7 @@ enum FailureReason {
   UNSUPPORTED
 
   """
-  A model file for recordings could not be downloaded or did not match its fingerprint.
+  A model file for recordings could not be downloaded or did not match the fingerprint that was expected.
   """
   DOWNLOAD
 
@@ -193,7 +193,7 @@ enum FailureReason {
   SOUND
 
   """
-  A model file for reading sheet music could not be downloaded or did not match its fingerprint.
+  A model file for reading sheet music could not be downloaded or did not match the fingerprint that was expected.
   """
   READING_DOWNLOAD
 
@@ -238,7 +238,7 @@ type Job {
   id: ID!
 
   """
-  Where the job is in its life.
+  The stage in the life of the job.
   """
   state: JobState!
 
@@ -414,7 +414,7 @@ type BeatGrid {
 }
 
 """
-What the server accepts and how long it keeps things.
+The limits of the server and how long things are kept.
 """
 type Limits {
   """
@@ -438,7 +438,7 @@ type Limits {
   queue: Int!
 
   """
-  The minutes that a job, its uploads and its results are kept after the job ends.
+  The minutes that the uploads and results of a job are kept after the job ends.
   """
   keepMinutes: Int!
 }

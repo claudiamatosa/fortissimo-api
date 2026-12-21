@@ -25,7 +25,7 @@ export type BeatGrid = {
 
 /** Why a job has the state `FAILED`. Only the reasons that can happen on a server are listed. */
 export type FailureReason =
-  /** A model file for recordings could not be downloaded or did not match its fingerprint. */
+  /** A model file for recordings could not be downloaded or did not match the fingerprint that was expected. */
   | 'DOWNLOAD'
   /** Something else went wrong, such as running out of memory. */
   | 'FAILED'
@@ -35,7 +35,7 @@ export type FailureReason =
   | 'NO_MELODY'
   /** No music was found in the pages. */
   | 'NO_MUSIC'
-  /** A model file for reading sheet music could not be downloaded or did not match its fingerprint. */
+  /** A model file for reading sheet music could not be downloaded or did not match the fingerprint that was expected. */
   | 'READING_DOWNLOAD'
   /** The sound of the file could not be decoded. */
   | 'SOUND'
@@ -65,23 +65,23 @@ export type Job = {
   position?: Maybe<Scalars['Int']['output']>;
   /** The score. It is null unless `state` is `DONE`. */
   result?: Maybe<Result>;
-  /** Where the job is in its life. */
+  /** The stage in the life of the job. */
   state: JobState;
   /** The stage of the work. It is null while the job is `QUEUED` and once it has ended. */
   step?: Maybe<Step>;
 };
 
-/** Where a job is in its life. */
+/** The stage in the life of a job. */
 export type JobState =
   /** The job was stopped by `cancelJob` before it finished. */
   | 'CANCELLED'
   /** The job finished, and `Job.result` holds the score. */
   | 'DONE'
-  /** The job could not finish, and `Job.failure` says why. */
+  /** The job could not finish, and The reason is in `Job.failure`. */
   | 'FAILED'
-  /** The job is waiting in line. `Job.position` says the place. */
+  /** The job is waiting in line. The place in line is in `Job.position`. */
   | 'QUEUED'
-  /** The job is being worked on. `Job.step` and `Job.fraction` say how far it is. */
+  /** The job is being worked on. How far it is shown in `Job.step` and `Job.fraction`. */
   | 'RUNNING';
 
 /** A key signature. */
@@ -102,14 +102,14 @@ export type Level =
   /** A score with a highest note of MIDI 88, and a finer rhythm than `BEGINNER`. */
   | 'INTERMEDIATE';
 
-/** What the server accepts and how long it keeps things. */
+/** The limits of the server and how long things are kept. */
 export type Limits = {
   __typename?: 'Limits';
   /** The largest file that can be uploaded, in bytes. It is a Float because it is larger than a 32-bit integer. */
   fileBytes: Scalars['Float']['output'];
   /** The most files or pages that one `readSheetMusic` job can read. */
   files: Scalars['Int']['output'];
-  /** The minutes that a job, its uploads and its results are kept after the job ends. */
+  /** The minutes that the uploads and results of a job are kept after the job ends. */
   keepMinutes: Scalars['Int']['output'];
   /** The most jobs that can wait in line. A job that does not fit is a GraphQL error. */
   queue: Scalars['Int']['output'];
@@ -173,7 +173,7 @@ export type Query = {
   __typename?: 'Query';
   /** The job with this ID, or null when no job has it. Jobs are deleted some minutes after they end (see `Limits.keepMinutes`), so a job that was there can be gone later. */
   job?: Maybe<Job>;
-  /** What the server accepts and how long it keeps things. Read it before sending files. */
+  /** The limits of the server and how long things are kept. Read it before sending files. */
   limits: Limits;
 };
 

@@ -29,7 +29,7 @@ Reading sheet music takes about 1.7 to 1.8 GB at the peak and about 0.8 to 0.9 G
 The real tests of sheet music read these in the folder `REAL_FILES`:
 
 - `readings/`: copies of `src/sheet/readings/*.json` of fortissimo-core. A piece is tested only if its reading is here and its source is in `sheet-music/`.
-- `sheet-music/<reading>.pdf`, or the folder `sheet-music/<reading>/` with `page-1.png`, `page-2.png` and so on, for the pictures of a scan: the file or pictures that the reading of that name was made from (for example `eccles-sonata.pdf` and `eccles-sonata-scan/`). They come from the Mutopia Project and IMSLP files that the app repository keeps in `.tmp/sheet-music`.
+- `sheet-music/<reading>.pdf`, or the folder `sheet-music/<reading>/` with `page-1.png`, `page-2.png` and so on, for the pictures of a scan: the file or pictures that the reading of that name was made from (for example `eccles-sonata.pdf` and `eccles-sonata-scan/`). They come from the Mutopia Project and IMSLP files that are in `.tmp/sheet-music` of the app repository.
 - `sheet-music/two-pages.pdf` and `sheet-music/two-pages-pictures/page-1.png` and `page-2.png`: `e2e/fixtures/two-pages.pdf`, `page-1.png` and `page-2.png` of the app repository. The tests that need them are skipped when they are absent.
 - `odd/`: made by the tests, which write there the truncated PDF, the text renamed `.pdf` and the empty file.
 

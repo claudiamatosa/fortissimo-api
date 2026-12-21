@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { open, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { annotateSheet } from '@claudiamatosa/fortissimo-core/sheet/annotate';
@@ -216,7 +216,7 @@ describe('sheetEngine', () => {
 
     it('does not put a control character into the MusicXML, which would no longer parse', async () => {
       const found = await sheetEngine('/models', printed('Sonata in G\u0001 minor'))([first], () => {}, never);
-      // core leaves such a title out, so the MusicXML has none.
+      // Such a title is dropped by `wordsOf` of core, so the MusicXML has none.
       expect(found.title).toBeUndefined();
       expect(found.musicXml).not.toContain('\u0001');
       expect(parser.parse(found.musicXml).querySelector('parsererror')).toBeNull();
@@ -338,6 +338,63 @@ describe('sheetEngine', () => {
       const run = sheetEngine('/models', parts)([stored(path)], () => {}, never);
       expect(await reasonOf(run)).toBe('unreadable');
       expect(blobs).toEqual([]);
+    });
+
+    describe('a file that can not be opened', () => {
+      it('fails as unreadable for a folder, from the size check or from the read', async () => {
+        const folder = join(dir, 'a-folder.pdf');
+        await mkdir(folder, { recursive: true });
+        const { parts, blobs } = fakeParts();
+        // The size of a folder is small, so the read is where it fails.
+        expect(await reasonOf(sheetEngine('/models', parts)([stored(folder)], () => {}, never))).toBe('unreadable');
+        expect(blobs).toEqual([]);
+      });
+
+      it('fails as failed, with the error as cause and one warning, when the size can not be read (EACCES)', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const closed = join(dir, 'closed-folder');
+        await mkdir(closed, { recursive: true });
+        await writeFile(join(closed, 'score.pdf'), '%PDF-1.7');
+        await chmod(closed, 0o000);
+        try {
+          const { parts, events } = fakeParts();
+          const error = await sheetEngine('/models', parts)([stored(join(closed, 'score.pdf'))], () => {}, never).catch(
+            (e: unknown) => e,
+          );
+          expect(error).toBeInstanceOf(EngineError);
+          expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
+          expect(events).toEqual([]);
+          expect(warn).toHaveBeenCalledTimes(1);
+          expect(String(warn.mock.calls[0])).toContain('EACCES');
+        } finally {
+          await chmod(closed, 0o700);
+        }
+      });
+
+      it('fails as failed, with the error as cause and one warning, when the file can not be read (EACCES)', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const path = join(dir, 'locked.pdf');
+        await writeFile(path, '%PDF-1.7');
+        await chmod(path, 0o000);
+        try {
+          const { parts, blobs } = fakeParts();
+          const error = await sheetEngine('/models', parts)([stored(path)], () => {}, never).catch((e: unknown) => e);
+          expect(error).toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } });
+          expect(blobs).toEqual([]);
+          expect(warn).toHaveBeenCalledTimes(1);
+          expect(String(warn.mock.calls[0])).toContain('EACCES');
+          expect(String(warn.mock.calls[0])).not.toContain('%PDF');
+        } finally {
+          await chmod(path, 0o600);
+        }
+      });
+
+      it('does not warn for a file that is not there', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { parts } = fakeParts();
+        await sheetEngine('/models', parts)([stored(join(dir, 'gone-too.pdf'))], () => {}, never).catch(() => {});
+        expect(warn).not.toHaveBeenCalled();
+      });
     });
 
     it('fails as unreadable for a file that is not there, before any model is asked for', async () => {
@@ -572,7 +629,7 @@ describe('sheetEngine', () => {
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
     });
 
-    it('stops listening to the signal once the reading is over, so that a later abort does not reach the reader', async () => {
+    it('removes the abort handler from the signal once the reading is over', async () => {
       const controller = new AbortController();
       let given: AbortSignal | undefined;
       const { parts } = fakeParts({

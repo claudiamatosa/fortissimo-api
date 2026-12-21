@@ -131,17 +131,12 @@ function expectNothingRunning(before: number) {
 }
 
 describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
-  it('finds the readings and the sheet music to read', () => {
-    expect(readdirSync(join(folder as string, 'readings')).length).toBeGreaterThan(0);
-    expect(readdirSync(join(folder as string, 'sheet-music')).length).toBeGreaterThan(0);
-  });
-
   const withFiles = PIECES.filter(
     ([name]) => folder && existsSync(join(folder, 'readings', `${name}.json`)) && filesOf(name).length > 0,
   );
 
   it.each(withFiles)(
-    'reads %s as the saved reading gives, with the steps in order, and leaves nothing running',
+    'reads %s as in the saved reading, with the steps in order, and leaves nothing running',
     async (name, title, composer, movements) => {
       const before = threads();
       const { result, reached } = await runJob(name, filesOf(name));
@@ -154,6 +149,19 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
   );
 
   const hasTwoPages = filesOf('two-pages').length > 0;
+
+  // The cases below are skipped for a file that is missing, so this is what fails when nothing at all is read.
+  it('has readings and sheet music to read', () => {
+    const missing = [
+      ...PIECES.map(([name]) => name).filter((name) => !withFiles.some(([found]) => found === name)),
+      ...(hasTwoPages ? [] : ['two-pages.pdf']),
+      ...(filesOf('two-pages-pictures').length ? [] : ['two-pages-pictures/page-1.png and page-2.png']),
+    ];
+    expect(
+      withFiles.length > 0 && hasTwoPages && filesOf('two-pages-pictures').length > 0,
+      `Nothing would be read: missing or without a reading in ${folder}: ${missing.join(', ')}`,
+    ).toBe(true);
+  });
 
   it.skipIf(!hasTwoPages && !filesOf('two-pages-pictures').length)(
     'reads the two pages of the app as 48 measures and 169 notes, as a PDF and as two pictures, where the files are',

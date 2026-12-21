@@ -84,8 +84,8 @@ describe('runInThread', () => {
     expect(threads()).toBe(before);
   });
 
-  it('runs the real recording engine for the real engine, which refuses a file that is not there before any model', async () => {
-    // A stand-in would give a result for any name; the real engine reads the file first and finds none.
+  it('runs the real recording engine for the real engine: a file that is not there fails as unsupported before any model', async () => {
+    // A stand-in would give a result for any name; the real engine reads the file first, and the file is not there.
     const real = runInThread('real', '/nowhere');
     const before = threads();
     const error = await real(recording('song.mp3'), ignore, never).catch((e: unknown) => e);
@@ -94,8 +94,8 @@ describe('runInThread', () => {
     expect(threads()).toBe(before);
   });
 
-  it('runs the real sheet engine for the real engine, which fails for a file that is not there before any model', async () => {
-    // A stand-in would give a result for any name; the real engine checks the file first, and there is none.
+  it('runs the real sheet engine for the real engine: a file that is not there fails as unreadable before any model', async () => {
+    // A stand-in would give a result for any name; the real engine checks the file first, and the file is not there.
     const real = runInThread('real', '/nowhere');
     const before = threads();
     const error = await real(sheet('score.pdf'), ignore, never).catch((e: unknown) => e);

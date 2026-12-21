@@ -21,7 +21,7 @@ export interface SheetParts {
 
 const REAL_PARTS: SheetParts = { createReader, modelPath, createStripReader };
 
-/** The XML parser to give core outside a browser. jsdom reports broken XML, which `unreadable` depends on. */
+/** The XML parser that core is given outside a browser. jsdom reports broken XML, which `unreadable` depends on. */
 function xmlParser() {
   const { window } = new JSDOM('');
   return {
@@ -34,8 +34,22 @@ function xmlParser() {
 }
 
 /**
+ * The error for a file that could not be opened. A file that is not there, or is a folder, is a bad upload
+ * (`unreadable`). Anything else, such as no permission or no room, is a fault of the server: it is `failed`, keeps the
+ * error as its cause, and is warned about with the code only, never with what the file holds.
+ */
+function openError(error: unknown): EngineError {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === 'ENOENT' || code === 'EISDIR') return new EngineError('unreadable', 'A file could not be opened.');
+  console.warn(`A file of an upload could not be opened: ${code ?? 'unknown error'}`);
+  const failure = new EngineError('failed', 'A file could not be opened.');
+  failure.cause = error;
+  return failure;
+}
+
+/**
  * Rejects with `too-large` for too many files, for a file over the limit, or for files that are over it together,
- * and with `unreadable` for a file that can't be found, before any model is asked for. The total is capped because
+ * and with `unreadable` (or `failed`, see `openError`) for a file that can't be opened, before any model is asked for. The total is capped because
  * the files are held in memory while they are read: a blob that is backed by a file can't be posted to the thread of
  * the reader. The sizes are those on disk, which are the bytes that get read.
  */
@@ -43,11 +57,9 @@ async function checkLimits(files: StoredFile[]): Promise<void> {
   if (files.length > SHEET_LIMITS.files) throw new EngineError('too-large');
   let total = 0;
   for (const { path } of files) {
-    const size = await stat(path).then(
-      (info) => info.size,
-      () => undefined,
-    );
-    if (size === undefined) throw new EngineError('unreadable', 'A file could not be opened.');
+    const { size } = await stat(path).catch((error: unknown) => {
+      throw openError(error);
+    });
     total += size;
     if (size > SHEET_LIMITS.fileBytes || total > SHEET_LIMITS.fileBytes) throw new EngineError('too-large');
   }
@@ -57,14 +69,14 @@ async function checkLimits(files: StoredFile[]): Promise<void> {
  * The files as blobs in memory, read one after another so that a stop part-way holds as little as possible. homr-web
  * posts them to a separate thread, and a blob backed by a file (`openAsBlob`) can't be posted to another thread. A blob
  * copies the bytes it is made from, so each buffer is let go as soon as its blob exists. A file that can't be read
- * (for example one removed after the sizes were checked) is `unreadable`.
+ * (for example one removed after the sizes were checked) fails as `openError` says.
  */
 async function blobsOf(files: StoredFile[], signal: AbortSignal): Promise<Blob[]> {
   const blobs: Blob[] = [];
   for (const { path } of files) {
     signal.throwIfAborted();
-    const bytes = await readFile(path).catch(() => {
-      throw new EngineError('unreadable', 'A file could not be opened.');
+    const bytes = await readFile(path).catch((error: unknown) => {
+      throw openError(error);
     });
     blobs.push(new Blob([bytes]));
   }
@@ -94,8 +106,8 @@ async function closeAll(closers: (() => unknown)[]): Promise<void> {
 
 /**
  * Makes MusicXML from PDFs and pictures of sheet music: homr-web reads the music, Tesseract.js the words above it of
- * scans and pictures, and core works out the title, the composer and the movements and writes them in. `parts` replaces the
- * reader, the models and the reading of words.
+ * scans and pictures. The title, the composer and the movements come from `describeSheet` of core, and
+ * `annotateSheet` writes them into the MusicXML. `parts` replaces the reader, the models and the reading of words.
  */
 export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}): Engines['sheet'] {
   const use: SheetParts = { ...REAL_PARTS, ...parts };

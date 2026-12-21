@@ -60,7 +60,7 @@ describe('stand-in recording engine', () => {
     exit.mockRestore();
   });
 
-  it('waits for slow.mp3 until the signal is aborted, then rejects with its reason', async () => {
+  it('waits for slow.mp3 until the signal is aborted, then rejects with the reason of the abort', async () => {
     const controller = new AbortController();
     const settled = vi.fn();
     const promise = standInEngines.recording(file('slow.mp3'), vi.fn(), controller.signal);
@@ -101,7 +101,7 @@ describe('stand-in sheet engine', () => {
     ).rejects.toMatchObject({ name: 'EngineError', reason });
   });
 
-  it('decides by the first file only', async () => {
+  it('reacts to the first file only', async () => {
     await expect(standInEngines.sheet([file('a.png'), file('fail-failed.png')], vi.fn(), never)).resolves.toMatchObject(
       {
         kind: 'sheet',

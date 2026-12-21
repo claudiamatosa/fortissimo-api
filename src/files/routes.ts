@@ -56,21 +56,37 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
       stored.catch(refuse);
     });
 
-    parser.on('error', () => answer(400, { error: 'The request is not a valid form.' }));
+    // A file that was stored but is not answered with 201 can't be used by anyone, so it is removed.
+    const discard = () => {
+      stored?.then(
+        (file) => files.remove([file.id]),
+        () => {},
+      );
+    };
 
-    parser.on('close', async () => {
+    parser.on('error', () => {
+      answer(400, { error: 'The request is not a valid form.' });
+      discard();
+    });
+
+    // The form has ended cleanly: only now is the upload answered.
+    parser.on('finish', async () => {
       if (!stored) return answer(400, { error: 'The form has no field named "file".' });
       try {
-        const { id, name, bytes } = await stored;
-        answer(201, { id, name, bytes });
+        const file = await stored;
+        // The client may have gone while the file was written.
+        if (res.headersSent || res.destroyed || !res.writable) return discard();
+        answer(201, { id: file.id, name: file.name, bytes: file.bytes });
       } catch {
         // Already answered by `refuse`.
       }
     });
 
-    // A request that ends before the form does leaves no file: the parser ends its file stream with an error.
+    // A request that ends before the form does leaves no file, also when the file part was complete.
     req.on('close', () => {
-      if (!req.complete) parser.destroy();
+      if (req.complete) return;
+      parser.destroy();
+      discard();
     });
     req.pipe(parser);
   });

@@ -199,6 +199,14 @@ describe('the origin of the socket', () => {
     expect(await open(url, { origin: 'https://evil.example', ...bearer(KEY) })).toBe('refused 403');
   });
 
+  it('accepts the origin of the server itself, and still refuses another origin', async () => {
+    const { url } = await startServer();
+
+    expect(await open(url, { origin: url })).toBe('open');
+    expect(await open(url, { origin: 'https://evil.example' })).toBe('refused 403');
+    expect(await open(url, { origin: `https://${new URL(url).host}` })).toBe('open');
+  });
+
   it('refuses every origin when none is listed, and accepts a request without Origin', async () => {
     const { url } = await startServer();
 

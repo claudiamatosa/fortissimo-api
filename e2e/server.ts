@@ -71,7 +71,7 @@ export async function upload(
   return fetch(`${url}/files`, { method: 'POST', body: form, headers });
 }
 
-/** Uploads a file and returns its ID. */
+/** Uploads a file and returns the ID. */
 export async function uploaded(url: string, name: string): Promise<string> {
   const response = await upload(url, name);
   if (response.status !== 201) throw new Error(`Upload answered ${response.status}`);
@@ -80,7 +80,7 @@ export async function uploaded(url: string, name: string): Promise<string> {
 
 export const JOB_FIELDS = 'id state step fraction pages position failure';
 
-/** Starts a recording job and returns its ID. */
+/** Starts a recording job and returns the ID. */
 export async function transcribe(url: string, name: string): Promise<string> {
   const file = await uploaded(url, name);
   const { data, errors } = await graphql(url, 'mutation($file: ID!) { transcribeRecording(file: $file) { id } }', {

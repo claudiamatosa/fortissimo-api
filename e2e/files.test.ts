@@ -139,6 +139,64 @@ describe('POST /files', () => {
   });
 });
 
+/** Sends a raw upload: the head of a form with one file part, then `rest`. Content-Length is the real length. */
+function rawUpload(url: string, rest: string, { end }: { end: boolean }) {
+  const { hostname, port } = new URL(url);
+  const head =
+    '--cut\r\nContent-Disposition: form-data; name="file"; filename="song.mp3"\r\nContent-Type: audio/mpeg\r\n\r\nsound';
+  const body = head + rest;
+  const socket = connect(Number(port), hostname);
+  let answer = '';
+  socket.on('data', (chunk) => {
+    answer += chunk;
+  });
+  socket.on('error', () => {});
+  socket.write(
+    `POST /files HTTP/1.1\r\nHost: ${hostname}\r\nContent-Type: multipart/form-data; boundary=cut\r\n` +
+      `Content-Length: ${end ? Buffer.byteLength(body) : 100000}\r\nConnection: close\r\n\r\n${body}`,
+  );
+  return { socket, answer: () => answer };
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function untilEmpty(dataDir: string) {
+  for (let tries = 0; (await filesOnDisk(dataDir)).length > 0; tries++) {
+    if (tries > 100) throw new Error('A file was left on disk.');
+    await pause(20);
+  }
+}
+
+describe('a request that does not end well after the file part', () => {
+  it('leaves no file and keeps no place when the request is cut off after the boundary', async () => {
+    const { url, dataDir } = await startServer({}, { waitingFiles: 1 });
+    const { socket } = rawUpload(url, '\r\n--cut\r\n', { end: false });
+
+    await pause(300);
+    socket.destroy();
+
+    await untilEmpty(dataDir);
+    expect((await upload(url, 'song.mp3')).status).toBe(201);
+  });
+
+  it('answers 400, leaves no file and keeps no place when a part after the file is malformed', async () => {
+    const { url, dataDir } = await startServer({}, { waitingFiles: 1 });
+    const { socket, answer } = rawUpload(url, '\r\n--cut\r\nthis is not a header\r\n\r\nx\r\n--cut--\r\n', {
+      end: true,
+    });
+
+    for (let tries = 0; !answer().includes('\r\n\r\n'); tries++) {
+      if (tries > 100) throw new Error('No answer came.');
+      await pause(20);
+    }
+    socket.destroy();
+
+    expect(answer()).toMatch(/^HTTP\/1\.1 400/);
+    await untilEmpty(dataDir);
+    expect((await upload(url, 'song.mp3')).status).toBe(201);
+  });
+});
+
 describe('uploads that wait for a job', () => {
   it('answers 429 with a JSON body when as many wait as the server allows, until a job takes one', async () => {
     const { url, dataDir } = await startServer({}, { waitingFiles: 2 });

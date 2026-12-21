@@ -135,6 +135,7 @@ describe('uploads that wait for a job', () => {
   afterEach(async () => {
     await store.close();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   beforeEach(() => {

@@ -5,7 +5,7 @@ export interface Config {
   dataDir: string;
   /** Folder for the audio and sheet music models (MODELS_DIR). */
   modelsDir: string;
-  /** Minutes a finished job and its files are kept (KEEP_MINUTES). */
+  /** Minutes a finished job and the files of the job are kept (KEEP_MINUTES). */
   keepMinutes: number;
   /** Jobs that may wait for a turn (MAX_QUEUE). */
   maxQueue: number;

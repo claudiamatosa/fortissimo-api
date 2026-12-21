@@ -20,7 +20,7 @@ interface Dependencies {
 
 const refuse = (code: string, message: string) => new GraphQLError(message, { extensions: { code } });
 
-/** The name of an upload without its extension, which is the title of the score. */
+/** The name of an upload without the extension, which is the title of the score. */
 const titleOf = (name: string) => name.replace(/\.[^.]*$/, '') || name;
 
 export function createResolvers({ config, queue, files, fileBytes }: Dependencies): Resolvers {

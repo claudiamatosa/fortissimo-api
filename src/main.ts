@@ -3,7 +3,7 @@ import { createServer } from './server.ts';
 
 const config = readConfig(process.env);
 const server = await createServer(config);
-console.log(`fortissimo-api is listening at ${server.url}`);
+console.log(`fortissimo-api is listening on port ${new URL(server.url).port}, on every network interface`);
 
 const stop = () => {
   server.close().then(

@@ -21,7 +21,7 @@ import { createQueue, type Run } from './jobs/queue.ts';
 import { runInThread } from './jobs/runInThread.ts';
 
 export interface Parts {
-  /** Runs a job. Without it, each job runs in a thread of its own. */
+  /** Runs a job. Without it, each job runs in a separate thread. */
   run?: Run;
   /** The largest upload, in bytes, in place of the 200 MB of the limits. For tests. */
   fileBytes?: number;
@@ -32,6 +32,15 @@ export interface Parts {
 export interface RunningServer {
   url: string;
   close(): Promise<void>;
+}
+
+/** True when the host of the origin is the host that the request was sent to. */
+function sameHost(origin: string, host: string | undefined): boolean {
+  try {
+    return host !== undefined && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 // An error that Express meets, such as a body that is not JSON, is answered in short, with no stack.
@@ -63,8 +72,9 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
     path: '/graphql',
     maxPayload: 100 * 1024,
     // A browser sends Origin, and a page of another site must not open the socket. A program sends none.
-    verifyClient: ({ origin }, done) => {
-      if (!origin || config.allowedOrigins.includes(origin)) done(true);
+    // A page served by this server, such as the Sandbox, has the host of the request as the host of the origin.
+    verifyClient: ({ origin, req }, done) => {
+      if (!origin || config.allowedOrigins.includes(origin) || sameHost(origin, req.headers.host)) done(true);
       else done(false, 403, 'Forbidden');
     },
   });
@@ -78,7 +88,7 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
     sockets,
   );
 
-  // CSRF protection of Apollo Server stays on, which is its default.
+  // CSRF protection of Apollo Server stays on, which is the default.
   const apollo = new ApolloServer({
     schema,
     includeStacktraceInErrorResponses: config.sandbox,
@@ -109,14 +119,26 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   return {
     url: `http://127.0.0.1:${port}`,
     async close() {
-      await socketServer.dispose();
+      // Every step runs, also when an earlier one fails; the first error is thrown at the end.
+      const errors: unknown[] = [];
+      const step = async (work: () => Promise<unknown>) => {
+        try {
+          await work();
+        } catch (error) {
+          errors.push(error);
+        }
+      };
+      await step(async () => socketServer.dispose());
       for (const client of sockets.clients) client.terminate();
-      await new Promise<void>((resolve) => sockets.close(() => resolve()));
+      await step(() => new Promise<void>((resolve) => sockets.close(() => resolve())));
       http.closeAllConnections();
-      await new Promise<void>((resolve) => http.close(() => resolve()));
-      await queue.close();
-      await files.close();
-      await apollo.stop();
+      await step(
+        () => new Promise<void>((resolve, reject) => http.close((error) => (error ? reject(error) : resolve()))),
+      );
+      await step(() => queue.close());
+      await step(() => files.close());
+      await step(() => apollo.stop());
+      if (errors.length > 0) throw errors[0];
     },
   };
 }

@@ -128,7 +128,7 @@ Try: the same as for `DOWNLOAD`, and look at the volume `fortissimo-api_models`.
 
 ### `TOO_LARGE`
 
-A sheet music job is over a limit: more than 200 files or pages, a file larger than 200 MB, or a picture that is too large to be read.
+A sheet music job is over a limit: more than 200 files or pages, a file larger than 200 MB, or a picture that is too large to be read: a picture file of more than 100 megapixels, or a PDF with an image of more than 100 megapixels.
 
 Try: send fewer pages at a time, or save the pages at a lower resolution, and send them again.
 

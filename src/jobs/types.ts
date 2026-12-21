@@ -38,5 +38,6 @@ export interface Job {
   failure?: FailureReason;
   /** The backing is stored as a file once the job is done. */
   result?: SheetResult | StoredRecordingResult;
+  startedAt?: number;
   endedAt?: number;
 }

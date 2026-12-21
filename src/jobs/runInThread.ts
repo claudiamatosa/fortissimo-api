@@ -10,6 +10,7 @@ import type { BeatGrid, Movement, SungNote } from '@claudiamatosa/fortissimo-cor
 import { endPrograms, newProgramList, type ProgramList } from '../engines/programs.ts';
 import { switchOffTelemetry } from '../engines/telemetry.ts';
 import type { EngineUpdate } from '../engines/types.ts';
+import { describeError } from '../log.ts';
 import type { Run } from './queue.ts';
 import type { JobInput, JobResult } from './types.ts';
 
@@ -25,11 +26,14 @@ export interface WorkerData {
 /** What the thread is sent: a cancel, which aborts the signal that the engines follow. */
 export type ToWorker = { type: 'cancel' };
 
-/** What the thread sends. An error crosses as the reason of it, because a class does not cross a thread. */
+/**
+ * What the thread sends. An error crosses as the reason of it, because a class does not cross a thread, and for a
+ * fault of the server with the cause as text, for the log.
+ */
 export type FromWorker =
   | { type: 'update'; update: EngineUpdate }
   | { type: 'result'; result: JobResult }
-  | { type: 'error'; reason: FailureReason };
+  | { type: 'error'; reason: FailureReason; cause?: string };
 
 /** Every reason, so that a reason that is added makes the build fail. */
 const REASONS = {
@@ -128,7 +132,8 @@ export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run
         };
         worker.terminate().then(after, after);
       };
-      const fail = (reason: FailureReason) => finish(() => reject(new EngineError(reason)));
+      /** The message of the error is the cause of the failure, which the queue logs for a fault of the server. */
+      const fail = (reason: FailureReason, cause?: string) => finish(() => reject(new EngineError(reason, cause)));
       const onAbort = () => {
         worker.postMessage({ type: 'cancel' } satisfies ToWorker);
         stopTimer = setTimeout(() => finish(() => {}), STOP_MS);
@@ -143,14 +148,19 @@ export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run
         } else if (message.type === 'result') {
           const result = readResult(message.result, input);
           if (result) finish(() => resolve(result));
-          else fail('failed');
+          else fail('failed', 'The thread of the job sent a result that is not valid.');
         } else if (message.type === 'error') {
-          const reason = message.reason;
-          fail(typeof reason === 'string' && Object.hasOwn(REASONS, reason) ? (reason as FailureReason) : 'failed');
+          const { reason, cause } = message;
+          if (typeof reason !== 'string' || !Object.hasOwn(REASONS, reason)) {
+            fail('failed', 'The thread of the job sent a failure reason that does not exist.');
+          } else {
+            fail(reason as FailureReason, typeof cause === 'string' ? cause : undefined);
+          }
         }
       });
-      worker.on('messageerror', () => fail('failed'));
-      worker.on('error', () => fail('failed'));
-      worker.on('exit', () => fail('failed'));
+      worker.on('messageerror', () => fail('failed', 'A message of the thread of the job could not be read.'));
+      // An exception outside a promise, or a thread that ran out of memory (ERR_WORKER_OUT_OF_MEMORY).
+      worker.on('error', (error) => fail('failed', `The thread of the job ended with ${describeError(error)}`));
+      worker.on('exit', (code) => fail('failed', `The thread of the job exited with code ${code} before a result.`));
     });
 }

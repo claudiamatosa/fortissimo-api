@@ -3,6 +3,7 @@ import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { recordProgramsIn } from '../engines/programs.ts';
 import { standInEngines } from '../engines/standIn.ts';
 import type { Engines } from '../engines/types.ts';
+import { describeError, SERVER_FAULTS } from '../log.ts';
 import type { FromWorker, ToWorker, WorkerData } from './runInThread.ts';
 import type { RecordingResult } from './types.ts';
 
@@ -52,7 +53,10 @@ async function main({ engine, modelsDir, input, programs }: WorkerData): Promise
       send({ type: 'result', result: await engines.sheet(input.files, onUpdate, signal) });
     }
   } catch (error) {
-    send({ type: 'error', reason: error instanceof EngineError ? error.reason : 'failed' });
+    const reason = error instanceof EngineError ? error.reason : 'failed';
+    // The cause goes to the log of the main thread, only for a fault of the server: an error of a file can hold what
+    // the file holds, such as the text of ffprobe.
+    send({ type: 'error', reason, ...(SERVER_FAULTS.includes(reason) && { cause: describeError(error) }) });
   }
 }
 

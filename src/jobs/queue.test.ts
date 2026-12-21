@@ -302,6 +302,51 @@ describe('queue', () => {
     expect(queue.get(b.id)).toBeUndefined();
   });
 
+  describe('the log', () => {
+    it('has one line when a job starts and one when it ends, with the kind and the sizes and no file names', async () => {
+      const lines = captureLog();
+      const { queue, calls } = setup();
+      const job = queue.add({ kind: 'sheet', files: [file('secret-name.pdf'), file('other.pdf')] });
+      calls[0]?.resolve(sheet);
+      await flush();
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toContain(`Job ${job.id} started: sheet music, 2 files of 2 bytes.`);
+      expect(lines[1]).toMatch(new RegExp(`Job ${job.id} ended: DONE after \\d+\\.\\d s\\.$`));
+      expect(lines.join('\n')).not.toContain('secret-name');
+    });
+
+    it('has the cause of a failure that is a fault of the server, and no cause for a fault of the file', async () => {
+      const lines = captureLog();
+      const { queue, calls } = setup();
+      const a = queue.add(recordingInput('a'));
+      const b = queue.add(recordingInput('b'));
+      const c = queue.add(recordingInput('c'));
+      calls[0]?.reject(new EngineError('failed', 'ffmpeg is missing.'));
+      await flush();
+      calls[1]?.reject(new EngineError('unsupported', 'what ffprobe read in the file'));
+      await flush();
+      calls[2]?.reject(new TypeError('boom'));
+      await flush();
+      const ended = (id: string) => lines.find((line) => line.includes(`Job ${id} ended`)) ?? '';
+      expect(ended(a.id)).toContain('ended: FAILED (failed) after');
+      expect(ended(a.id)).toContain(': ffmpeg is missing.');
+      expect(ended(b.id)).toContain('ended: FAILED (unsupported) after');
+      expect(lines.join('\n')).not.toContain('what ffprobe read');
+      expect(ended(c.id)).toContain('TypeError: boom');
+    });
+
+    it('has one line for a job that is cancelled while it waits', () => {
+      const lines = captureLog();
+      const { queue } = setup();
+      queue.add(recordingInput('a'));
+      const b = queue.add(recordingInput('b'));
+      queue.cancel(b.id);
+      expect(lines.filter((line) => line.includes(b.id))).toEqual([
+        expect.stringContaining(`Job ${b.id} ended: CANCELLED while it waited.`),
+      ]);
+    });
+  });
+
   describe('the time limit of a job', () => {
     it('fails a job that runs longer than the limit, aborts the run and starts the next job once the run has settled', async () => {
       const lines = captureLog();

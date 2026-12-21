@@ -19,6 +19,7 @@ import { createResolvers } from './graph/resolvers.ts';
 import { typeDefs } from './graph/schema.ts';
 import { createQueue, type Run } from './jobs/queue.ts';
 import { runInThread } from './jobs/runInThread.ts';
+import { describeError, log } from './log.ts';
 
 export interface Parts {
   /** Runs a job. Without it, each job runs in a separate thread. */
@@ -45,10 +46,15 @@ function sameHost(origin: string, host: string | undefined): boolean {
   }
 }
 
-// An error that Express meets, such as a body that is not JSON, is answered in short, with no stack.
-const answerError: ErrorRequestHandler = (error, _req, res, next) => {
+// An error that Express meets, such as a body that is not JSON, is answered in short, with no stack. A fault of the
+// server (500) is logged with the cause, and the rest of the body is not read.
+const answerError: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500 ? error.status : 500;
+  if (status === 500) {
+    log(`${req.method} ${req.path} ended with 500: ${describeError(error)}`);
+    res.set('Connection', 'close');
+  }
   res.status(status).json({ error: status === 500 ? 'Something went wrong.' : 'The request cannot be read.' });
 };
 

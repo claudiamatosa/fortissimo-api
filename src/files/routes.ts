@@ -8,7 +8,7 @@ import { type FileStore, TooLarge, TooManyBytes, TooManyWaiting } from './fileSt
 export function fileRoutes(files: FileStore, fileBytes: number): Router {
   const router = Router();
 
-  router.post('/files', (req, res) => {
+  router.post('/files', (req, res, next) => {
     if (!req.is('multipart/form-data')) {
       res.status(400).json({ error: 'Send the file as multipart/form-data, in a field named "file".' });
       return;
@@ -51,7 +51,11 @@ export function fileRoutes(files: FileStore, fileBytes: number): Router {
       if (error instanceof TooLarge) answer(413, { error: error.message });
       else if (error instanceof TooManyBytes) answer(507, { error: error.message });
       else if (error instanceof TooManyWaiting) answer(429, { error: error.message });
-      else answer(400, { error: 'The file could not be read.' });
+      // An error of the file system, such as no permission or no room, is a fault of the server: the error handler of
+      // server.ts logs it and responds with 500.
+      else if ((error as NodeJS.ErrnoException).syscall !== undefined) {
+        if (!res.headersSent) next(error);
+      } else answer(400, { error: 'The file could not be read.' });
     };
 
     parser.on('file', (field, stream, info) => {

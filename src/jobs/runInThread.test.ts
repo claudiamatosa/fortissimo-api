@@ -109,6 +109,37 @@ describe('runInThread', () => {
     expect(threads()).toBe(before);
   });
 
+  describe('the cause of a failure, which the queue logs', () => {
+    const fixture = (name: string) => new URL(`../engines/fixtures/${name}`, import.meta.url).pathname;
+    const at = (path: string): JobInput => ({ kind: 'recording', file: { id: 'x', name: 'x.mp3', bytes: 1, path } });
+    afterEach(() => {
+      delete process.env.FFPROBE_PATH;
+    });
+
+    it('is the message of the error for a fault of the server', async () => {
+      // The thread copies the environment when it starts.
+      process.env.FFPROBE_PATH = '/nowhere/ffprobe';
+      const error = await runInThread('real', '/nowhere')(at(fixture('tone.mp3')), ignore, never).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toMatchObject({ reason: 'failed' });
+      expect((error as Error).message).toContain('ffprobe is missing');
+      expect((error as Error).message).toContain('ENOENT');
+    });
+
+    it('is not sent for a fault of the file, which can hold what the file holds', async () => {
+      const error = await runInThread('real', '/nowhere')(at(fixture('not-audio.mp3')), ignore, never).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toMatchObject({ reason: 'unsupported', message: 'unsupported' });
+    });
+
+    it('has the exit code of a thread that ends without a result', async () => {
+      const error = await run(recording('crash.mp3'), ignore, never).catch((e: unknown) => e);
+      expect(error).toMatchObject({ reason: 'failed', message: expect.stringContaining('exited with code 1') });
+    });
+  });
+
   describe('the programs that a job starts', () => {
     afterEach(() => {
       // A test that fails leaves nothing running for the next one.

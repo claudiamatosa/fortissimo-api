@@ -97,6 +97,21 @@ describe('runInThread, with messages that may be wrong', () => {
     expect(outcome).toMatchObject({ reason: 'failed' });
   });
 
+  it('keeps the name and the message of an error event as the cause, for the log', async () => {
+    const error = Object.assign(new Error('Worker terminated due to reaching memory limit'), {
+      code: 'ERR_WORKER_OUT_OF_MEMORY',
+    });
+    const outcome = await endsAs(recording, (t) => t.emit('error', error));
+    expect(outcome).toMatchObject({ reason: 'failed', message: expect.stringContaining('reaching memory limit') });
+  });
+
+  it('keeps the cause that the thread sends with a failure', async () => {
+    const outcome = await endsAs(recording, (t) =>
+      t.emit('message', { type: 'error', reason: 'download', cause: 'EngineError: HTTP 403' }),
+    );
+    expect(outcome).toMatchObject({ reason: 'download', message: 'EngineError: HTTP 403' });
+  });
+
   it('ignores messages that are not messages, and updates that are not updates', async () => {
     const updates: unknown[] = [];
     const pending = runInThread('stand-in', '/nowhere')(recording, (u) => updates.push(u), never);

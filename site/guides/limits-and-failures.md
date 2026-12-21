@@ -75,7 +75,7 @@ Try: play the file in a player first. Then convert it, for example with `ffmpeg 
 
 A model for recordings could not be downloaded, did not have the expected size, or did not match the expected SHA-256 fingerprint. The cause is usually that the server can't reach `huggingface.co`, or that the disk for `MODELS_DIR` is full or can't be written. A part of a download is never used.
 
-Try: run `docker compose logs api` and check that the container can reach `huggingface.co` and has room in the volume `fortissimo-api_models`. Then upload the file again. If the fingerprint is wrong again, the file at the address is not the pinned one: see [Models and licences](models-and-licences.md).
+Try: run `docker compose logs api`, where the line of the job has the cause, and check that the container can reach `huggingface.co` and has room in the volume `fortissimo-api_models`. Then upload the file again. If the fingerprint is wrong again, the file at the address is not the pinned one: see [Models and licences](models-and-licences.md).
 
 ### `NO_MELODY`
 
@@ -131,6 +131,6 @@ Try: send fewer pages at a time, or save the pages at a lower resolution, and se
 
 ### `FAILED`
 
-Something else went wrong. This is the reason for a fault of the server and not of the file: the server ran out of memory while it read the pages, a file of an upload could not be opened because of the permissions or the disk (the log has a warning with the error code), a thread of the job ended before it sent a result, the job ran longer than `MAX_JOB_MINUTES`, a program such as ffmpeg is missing, can't be started or was ended by the system, or the telemetry of onnxruntime-node is not off.
+Something else went wrong. This is the reason for a fault of the server and not of the file: the server ran out of memory while it read the pages, a file of an upload could not be opened because of the permissions or the disk (the line of the job in the log has the error code), a thread of the job ended before it sent a result, the job ran longer than `MAX_JOB_MINUTES`, a program such as ffmpeg is missing, can't be started or was ended by the system, or the telemetry of onnxruntime-node is not off.
 
 Try: read the log with `docker compose logs api`, check that the container has the 4 GiB of memory that the longest recordings take (see [Host it yourself](hosting.md)), and send the file again. If the line of the job in the log names `MAX_JOB_MINUTES`, raise `MAX_JOB_MINUTES` or send less music at a time. If it fails again with the same file, shorten the recording or send fewer pages.

@@ -1,8 +1,10 @@
-import { readdir } from 'node:fs/promises';
+import { chmod, readdir } from 'node:fs/promises';
 import { request } from 'node:http';
+import { join } from 'node:path';
 import { createClient } from 'graphql-ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { captureLog } from '../src/test/log.ts';
 import { closeServers, graphql, startServer, upload } from './server.ts';
 
 afterEach(closeServers);
@@ -256,6 +258,27 @@ describe('errors', () => {
 
     expect(JSON.stringify(wrong)).not.toMatch(/stacktrace|node_modules|\.ts:\d+/);
     expect(JSON.stringify(invalid)).not.toMatch(/stacktrace|node_modules|\.ts:\d+/);
+  });
+
+  it('of the server end a request with 500 and a short response, and have one line in the log with the cause', async () => {
+    const lines = captureLog();
+    const { url, dataDir } = await startServer({ sandbox: false });
+    const files = join(dataDir, 'files');
+    // The folder of uploads can't be written, as with a volume mounted with the wrong owner.
+    await chmod(files, 0o500);
+    try {
+      const response = await upload(url, 'secret-name.mp3', 'sound');
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'Something went wrong.' });
+      const logged = lines.filter((line) => line.includes('500'));
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain('POST /files');
+      expect(logged[0]).toContain('EACCES');
+      expect(lines.join('\n')).not.toContain('secret-name');
+    } finally {
+      await chmod(files, 0o700);
+    }
   });
 
   it('give a body that cannot be read as JSON a short answer without a stack', async () => {

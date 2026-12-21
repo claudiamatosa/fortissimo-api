@@ -12,7 +12,7 @@ import { expressMiddleware } from '@as-integrations/express5';
 import { SHEET_LIMITS } from '@claudiamatosa/fortissimo-core/sheet/limits';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import cors from 'cors';
-import express, { type ErrorRequestHandler } from 'express';
+import express, { type ErrorRequestHandler, type Request } from 'express';
 import { specifiedRules, validate } from 'graphql';
 import { useServer } from 'graphql-ws/use/ws';
 import { WebSocketServer } from 'ws';
@@ -22,6 +22,7 @@ import { openFileStore } from './files/fileStore.ts';
 import { fileRoutes } from './files/routes.ts';
 import { hasKey, originAllowed, requireKey, requireOrigin } from './graph/access.ts';
 import { aliasLimit } from './graph/aliasLimit.ts';
+import { logFaults } from './graph/logFaults.ts';
 import { createResolvers } from './graph/resolvers.ts';
 import { typeDefs } from './graph/schema.ts';
 import { createQueue, type Run } from './jobs/queue.ts';
@@ -53,13 +54,27 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/**
+ * The request as the log names it: the method and the pattern of the route that matched, such as `POST /files`, never
+ * the path, which a client chooses.
+ */
+const requestOf = (req: Request): string => {
+  const route = (req.route as { path?: unknown } | undefined)?.path;
+  return typeof route === 'string' ? `${req.method} ${route}` : `A ${req.method} request`;
+};
+
 // An error inside Express, such as a body that is not JSON, gets a short response, with no stack. A fault of the
-// server (500) is logged with the cause, and the rest of the body is not read.
-const answerError: ErrorRequestHandler = (error, req, res, next) => {
-  if (res.headersSent) return next(error);
+// server (500) is logged with the cause, and the rest of the body is not read. An error after the response started
+// ends the connection, with one line in the log: the default handler of Express would print the stack.
+export const answerError: ErrorRequestHandler = (error, req, res, _next) => {
+  if (res.headersSent) {
+    log(`${requestOf(req)} ended with an error after the response started: ${describeError(error)}`);
+    req.socket.destroy();
+    return;
+  }
   const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500 ? error.status : 500;
   if (status === 500) {
-    log(`${req.method} ${req.path} ended with 500: ${describeError(error)}`);
+    log(`${requestOf(req)} ended with 500: ${describeError(error)}`);
     res.set('Connection', 'close');
   }
   res.status(status).json({ error: status === 500 ? 'Something went wrong.' : 'The request cannot be read.' });
@@ -128,6 +143,8 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
       // The server contacts nothing but the pinned models, also when APOLLO_KEY is in the environment.
       ApolloServerPluginUsageReportingDisabled(),
       ApolloServerPluginSchemaReportingDisabled(),
+      // A fault of the server in a resolver is INTERNAL_SERVER_ERROR with the status 200: one line in the log for each.
+      logFaults(),
       config.sandbox
         ? ApolloServerPluginLandingPageLocalDefault({ embed: true })
         : ApolloServerPluginLandingPageDisabled(),

@@ -62,7 +62,7 @@ A wrong request is an entry in the `errors` list, and the `code` is in `extensio
 | `JOB_NOT_FOUND`  | `cancelJob` got an ID that no job has, or the job was deleted.                                                                                                                                                              | Check the ID. The query `job` does not raise this code: it returns `null`.                                                   |
 | `BAD_USER_INPUT` | `readSheetMusic` got an empty list of IDs, or a variable has the wrong type.                                                                                                                                                | Send at least one ID, of the type that the [reference](https://claudiamatosa.github.io/fortissimo-api/reference.html) shows. |
 
-Apollo Server adds other codes for requests that can't be run, such as `GRAPHQL_PARSE_FAILED` and `GRAPHQL_VALIDATION_FAILED` (status `400`), and `INTERNAL_SERVER_ERROR` for a fault of the server. Unless `NODE_ENV` is `production`, an error also holds a `stacktrace`.
+Apollo Server adds other codes for requests that can't be run, such as `GRAPHQL_PARSE_FAILED` and `GRAPHQL_VALIDATION_FAILED` (status `400`), and `INTERNAL_SERVER_ERROR` for a fault of the server, which has a line in the log. Unless `NODE_ENV` is `production`, an error also holds a `stacktrace`.
 
 ## Failure reasons
 

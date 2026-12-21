@@ -386,6 +386,19 @@ describe('errors', () => {
     }
   });
 
+  it('of the server in a resolver end with INTERNAL_SERVER_ERROR and have one line in the log, without the query', async () => {
+    const lines = captureLog();
+    // A value that the schema can't give as an Int: an error without a code, as from a resolver that throws.
+    const { url } = await startServer({ sandbox: false, maxQueue: 1.5 });
+
+    const result = await graphql(url, 'query SECRET_NAME { SECRET_ALIAS: limits { queue } }');
+
+    expect(result.errors?.[0].extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('A GraphQL query ended with INTERNAL_SERVER_ERROR in the field limits: GraphQLError');
+    expect(lines[0]).not.toContain('SECRET');
+  });
+
   it('give a body that cannot be read as JSON a short response without a stack', async () => {
     const { url } = await startServer({ sandbox: false });
 

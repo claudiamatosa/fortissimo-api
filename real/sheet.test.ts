@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { SHEET_STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../src/config.ts';
 import type { EngineUpdate } from '../src/engines/types.ts';
 import type { StoredFile } from '../src/files/fileStore.ts';
@@ -124,6 +125,38 @@ async function runJob(label: string, files: StoredFile[]): Promise<Measured> {
   return { result, reached, ended, peak, after };
 }
 
+/** A line of the log of the server: the time, then the entry (src/log.ts). */
+const LOG_LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /;
+
+/**
+ * Everything written to standard output and standard error of this process while \`run\` runs, and to the console of
+ * this thread. A thread writes through the streams of the main thread: Node pipes \`process.stdout\` and
+ * \`process.stderr\` of a thread into those of the main thread, which calls \`write\` on them.
+ */
+async function written(run: () => Promise<unknown>): Promise<string[]> {
+  const chunks: string[] = [];
+  const record = (...args: unknown[]) => {
+    chunks.push(args.map((arg) => (arg instanceof Uint8Array ? Buffer.from(arg).toString() : String(arg))).join(' '));
+    return true;
+  };
+  const spies = [
+    ...(['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
+      vi.spyOn(console, name).mockImplementation(record),
+    ),
+    vi.spyOn(process.stdout, 'write').mockImplementation(record),
+    vi.spyOn(process.stderr, 'write').mockImplementation(record),
+  ];
+  try {
+    await run();
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+  return chunks
+    .join('')
+    .split('\n')
+    .filter((line) => line !== '');
+}
+
 /** What is left of a job that has ended. */
 function expectNothingRunning(before: number) {
   expect(threads()).toBe(before);
@@ -186,6 +219,49 @@ describe.skipIf(!folder)('the sheet engine on the files in REAL_FILES', () => {
       rssAfter.push((await runJob(`two pages, job ${job}`, filesOf('two-pages'))).after);
     expect(rssAfter[1]).toBeLessThanOrEqual(rssAfter[0] + 150);
     expect(rssAfter[2]).toBeLessThanOrEqual(rssAfter[0] + 150);
+  });
+
+  describe('the output of a job', () => {
+    /** The two pages with a wrong offset of the cross-reference table: PDF.js still opens the file, and warns by default. */
+    const misplacedTable = async () => {
+      const text = readFileSync(filesOf('two-pages')[0].path).toString('latin1');
+      const changed = text.replace('startxref\n40596', 'startxref\n40000');
+      if (changed === text) throw new Error('The fixture changed: the offset of the table was not found.');
+      await mkdir(join(folder ?? '.', 'odd'), { recursive: true });
+      const path = join(folder ?? '.', 'odd', 'misplaced-table.pdf');
+      await writeFile(path, Buffer.from(changed, 'latin1'));
+      return path;
+    };
+
+    it('catches what a thread writes, which the test below depends on', async () => {
+      const lines = await written(
+        () =>
+          new Promise((resolve) => {
+            const thread = new Worker("process.stdout.write('out\\n'); process.stderr.write('err\\n');", {
+              eval: true,
+            });
+            thread.once('exit', resolve);
+          }),
+      );
+      expect(lines).toEqual(expect.arrayContaining(['out', 'err']));
+    });
+
+    it.skipIf(!hasTwoPages)(
+      'writes nothing but log lines of the server for a PDF that PDF.js warns about',
+      async () => {
+        const path = await misplacedTable();
+        let result: unknown;
+        const lines = await written(async () => {
+          result = await runInThread('real', modelsDir)(
+            { kind: 'sheet', files: [stored(path)] },
+            () => {},
+            new AbortController().signal,
+          );
+        });
+        expect(result).toMatchObject({ kind: 'sheet' });
+        expect(lines.filter((line) => !LOG_LINE.test(line))).toEqual([]);
+      },
+    );
   });
 
   describe('files that are not sheet music', () => {

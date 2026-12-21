@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { chmod, readdir } from 'node:fs/promises';
 import { request } from 'node:http';
 import { join } from 'node:path';
@@ -5,6 +6,7 @@ import { createClient } from 'graphql-ws';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { readConfig } from '../src/config.ts';
+import { MOST_ALIASES } from '../src/graph/aliasLimit.ts';
 import { captureLog } from '../src/test/log.ts';
 import { closeServers, graphql, startServer, upload } from './server.ts';
 
@@ -440,5 +442,99 @@ describe('errors', () => {
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(response.status).toBeLessThan(500);
     expect(await response.text()).not.toMatch(/node_modules|\.ts:\d+/);
+  });
+});
+
+/** Runs one operation over the socket and returns every message the client got, the error of the operation last. */
+async function overSocket(
+  url: string,
+  payload: { query: string; variables?: Record<string, unknown>; operationName?: string },
+) {
+  const client = createClient({
+    url: `${url.replace('http', 'ws')}/graphql`,
+    webSocketImpl: WebSocket,
+    retryAttempts: 0,
+  });
+  const got: unknown[] = [];
+  await new Promise<void>((resolve) => {
+    client.subscribe(payload, {
+      next: (value) => got.push(value),
+      error: (error) => {
+        got.push(error);
+        resolve();
+      },
+      complete: resolve,
+    });
+  }).finally(() => client.dispose());
+  return got;
+}
+
+describe('the log, for a request that a client got wrong', () => {
+  const aliases = Array.from({ length: MOST_ALIASES + 1 }, (_, i) => `a${i}: limits { seconds }`).join(' ');
+  const cases: [string, { query: string; variables?: Record<string, unknown>; operationName?: string }][] = [
+    ['a missing variable', { query: 'query($i: ID!) { job(id: $i) { id } }', variables: {} }],
+    ['a variable of the wrong type', { query: 'query($i: ID!) { job(id: $i) { id } }', variables: { i: { a: 1 } } }],
+    [
+      'a wrong enum value',
+      {
+        query: 'query($l: Level) { job(id: "nothing") { result { ... on RecordingScore { musicXml(level: $l) } } } }',
+        variables: { l: 'SECRET' },
+      },
+    ],
+    ['an argument of the wrong type in the document', { query: '{ job(id: { a: 1 }) { id } }' }],
+    ['an unknown field', { query: '{ SECRET }' }],
+    ['a document that does not parse', { query: '{ job(' }],
+    ['no operation of the given name', { query: 'query A { limits { seconds } }', operationName: 'SECRET' }],
+    ['a request over the alias limit', { query: `{ ${aliases} }` }],
+    ['an unknown job ID', { query: 'mutation { cancelJob(id: "SECRET") { id } }' }],
+    ['an unknown file ID', { query: 'mutation { transcribeRecording(file: "SECRET") { id } }' }],
+  ];
+
+  it.each(cases)('has no line for %s, over HTTP and over the socket', async (_name, payload) => {
+    const lines = captureLog();
+    const { url } = await startServer({ sandbox: false });
+
+    const http = await graphql(url, payload.query, payload.variables, {}, payload.operationName);
+    const socket = await overSocket(url, payload);
+
+    expect(http.errors?.length).toBeGreaterThan(0);
+    // An error of the operation, or for a document that does not parse, the close of the socket.
+    expect(socket.length).toBeGreaterThan(0);
+    expect(lines).toEqual([]);
+  });
+
+  it('has no line for a subscription to an unknown job', async () => {
+    const lines = captureLog();
+    const { url } = await startServer({ sandbox: false });
+
+    await overSocket(url, { query: 'subscription { jobUpdated(id: "SECRET") { id } }' });
+
+    expect(lines).toEqual([]);
+  });
+
+  it('has no line for a message over the socket that is not a message of the protocol', async () => {
+    const lines = captureLog();
+    const { url } = await startServer({ sandbox: false });
+    const socket = new WebSocket(`${url.replace('http', 'ws')}/graphql`, 'graphql-transport-ws');
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ type: 'connection_init' }));
+    await new Promise((resolve) => socket.once('message', resolve));
+
+    socket.send('SECRET, not JSON');
+    const [code] = (await once(socket, 'close')) as [number];
+
+    expect(code).toBe(4400);
+    expect(lines).toEqual([]);
+  });
+
+  it('gives a wrong variable the code BAD_USER_INPUT over the socket, as over HTTP', async () => {
+    const { url } = await startServer({ sandbox: false });
+    const payload = { query: 'query($i: ID!) { job(id: $i) { id } }', variables: {} };
+
+    const http = await graphql(url, payload.query, payload.variables);
+    const socket = await overSocket(url, payload);
+
+    expect(http.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+    expect(socket).toEqual([{ errors: [expect.objectContaining({ extensions: { code: 'BAD_USER_INPUT' } })] }]);
   });
 });

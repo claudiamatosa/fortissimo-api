@@ -1,7 +1,8 @@
 import type { ApolloServerPlugin } from '@apollo/server';
 import {
   type ExecutionArgs,
-  type GraphQLError,
+  type FormattedExecutionResult,
+  GraphQLError,
   type GraphQLSchema,
   getOperationAST,
   Kind,
@@ -14,11 +15,22 @@ import { describeError, log } from '../log.ts';
 /** The code that Apollo Server gives an error without a code: a fault of the server, not a wrong request. */
 const FAULT = 'INTERNAL_SERVER_ERROR';
 
-/** An error without a code, or with the code of a fault: an error of a resolver, not of a wrong request. */
-const isFault = (error: GraphQLError) => {
+/**
+ * Whether an error is a fault of the server: an error thrown inside a resolver, or in giving the value of a field
+ * (these have a path), or a stream of a subscription that failed (an Error that is not a GraphQLError as the cause).
+ * Nothing else is: an error with a code is a wrong request, which a resolver of this server raises with the code, and
+ * an error of a wrong document or wrong variables has no path and no other cause. The one rule for HTTP and the socket.
+ */
+export function isFault(error: GraphQLError): boolean {
   const code = error.extensions?.code;
-  return code === undefined || code === FAULT;
-};
+  if (code !== undefined && code !== FAULT) return false;
+  if (error.path !== undefined) return true;
+  const cause = error.cause ?? error.originalError;
+  return cause instanceof Error && !(cause instanceof GraphQLError);
+}
+
+/** The code that Apollo Server gives an error of the variables over HTTP, given over the socket too. */
+const BAD_INPUT = 'BAD_USER_INPUT';
 
 /**
  * The name in the schema of the field at the top of the operation where the error happened, or undefined. The path
@@ -87,13 +99,23 @@ function operationOf(query: string, operationName?: string | null): OperationDef
  * fails. The errors of a wrong request (one that does not parse or is not valid) have no cause, and get no line.
  */
 export const socketFaults = (): Pick<ServerOptions, 'onNext' | 'onError'> => ({
-  onNext(_ctx, _id, _payload, args: ExecutionArgs, result) {
-    if (!result.errors) return;
+  onNext(_ctx, _id, _payload, args: ExecutionArgs, result): FormattedExecutionResult | undefined {
+    if (!result.errors) return undefined;
     const operation = getOperationAST(args.document, args.operationName);
     logFaultsOf(result.errors, operation, args.schema, ' over the socket');
+    // The document is valid by now (graphql-ws validates it first), so an error that is not a fault and has no code
+    // comes from the variables. Over HTTP, Apollo Server gives it BAD_USER_INPUT; the same code is given here.
+    return {
+      ...result,
+      errors: result.errors.map((error) => {
+        const formatted = error.toJSON();
+        if (isFault(error) || error.extensions?.code !== undefined) return formatted;
+        return { ...formatted, extensions: { ...formatted.extensions, code: BAD_INPUT } };
+      }),
+    };
   },
   onError(_ctx, _id, payload, errors) {
-    const faults = errors.filter((error) => error.cause !== undefined);
+    const faults = errors.filter(isFault);
     if (faults.length === 0) return;
     const operation = typeof payload.query === 'string' ? operationOf(payload.query, payload.operationName) : undefined;
     logFaultsOf(faults, operation, undefined, ' over the socket');

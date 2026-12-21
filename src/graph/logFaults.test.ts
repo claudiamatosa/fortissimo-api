@@ -17,6 +17,11 @@ const typeDefs = /* GraphQL */ `
     broken(text: String): String
     wrong: String
     items: [Item]
+    byId(id: ID!): String
+    colour(c: Colour): String
+  }
+  enum Colour {
+    RED
   }
   type Item {
     value: String
@@ -43,6 +48,8 @@ const schema = makeExecutableSchema({
         throw new GraphQLError('No such job.', { extensions: { code: 'JOB_NOT_FOUND' } });
       },
       items: () => [{}, {}, {}],
+      byId: () => 'found',
+      colour: () => 'red',
     },
     Item: {
       value: () => {
@@ -270,6 +277,18 @@ describe('socketFaults, over the socket', () => {
     expect(lines[0]).not.toContain('SECRET');
   });
 
+  it('logs one line for a resolver that throws a plain Error', async () => {
+    const lines = captureLog();
+
+    await overSocket('mutation { broken }');
+
+    expect(lines).toEqual([
+      expect.stringContaining(
+        'A GraphQL mutation over the socket ended with INTERNAL_SERVER_ERROR in the field broken: Error: an unexpected error',
+      ),
+    ]);
+  });
+
   it('logs nothing for a wrong request or one that succeeds', async () => {
     const lines = captureLog();
 
@@ -280,4 +299,22 @@ describe('socketFaults, over the socket', () => {
 
     expect(lines).toEqual([]);
   });
+
+  it.each([
+    ['a missing variable', 'query($i: ID!) { byId(id: $i) }', {}],
+    ['a variable of the wrong type', 'query($i: ID!) { byId(id: $i) }', { i: { a: 1 } }],
+    ['a wrong enum value', 'query($c: Colour) { colour(c: $c) }', { c: 'SECRET' }],
+  ])(
+    'logs nothing for %s, and gives the error the code BAD_USER_INPUT, as over HTTP',
+    async (_name, query, variables) => {
+      const lines = captureLog();
+
+      const got = await overSocket(query, variables);
+      const http = await overHttp(query, variables);
+
+      expect(lines).toEqual([]);
+      expect(http.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+      expect(got).toEqual([{ errors: [expect.objectContaining({ extensions: { code: 'BAD_USER_INPUT' } })] }]);
+    },
+  );
 });

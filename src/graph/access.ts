@@ -39,7 +39,7 @@ export function requireOrigin(allowedOrigins: string[]): RequestHandler {
   };
 }
 
-/** Answers 401 to a request that does not carry the key. Without a key it lets every request through. */
+/** Responds with 401 to a request that does not carry the key. Without a key, every request passes. */
 export function requireKey(apiKey: string | undefined): RequestHandler {
   return (req, res, next) => {
     if (apiKey === undefined || hasKey(req.headers.authorization, apiKey)) return next();

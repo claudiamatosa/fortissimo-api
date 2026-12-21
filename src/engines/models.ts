@@ -74,7 +74,7 @@ async function download(
     }
     if (entry.received !== model.bytes) throw new EngineError(reason, 'The model is shorter than expected.');
     if (hash.digest('hex') !== model.sha256) throw new EngineError(reason, 'The model has the wrong fingerprint.');
-    // The file as it is on disk decides, whatever happened between receiving and writing.
+    // The check is of the file as it is on disk, whatever happened between receiving and writing.
     if ((await hashOfFile(part)) !== model.sha256)
       throw new EngineError(reason, 'The model on disk is not the one received.');
     await rename(part, path);

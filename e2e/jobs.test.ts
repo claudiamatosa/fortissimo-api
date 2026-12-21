@@ -265,7 +265,7 @@ describe('failures', () => {
     expect(job.step).toBeNull();
   });
 
-  it('a thread that ends without an answer is FAILED with FAILED, and the next job runs', async () => {
+  it('a thread that ends without a result is FAILED with FAILED, and the next job runs', async () => {
     const { url } = await startServer();
     const crashed = await transcribe(url, 'crash.mp3');
     const next = await transcribe(url, 'song.mp3');
@@ -293,7 +293,7 @@ describe('the time limit of a job', () => {
 });
 
 describe('the log', () => {
-  it('has the name of an unexpected error in an engine, and nothing of the message, which can quote the upload', async () => {
+  it('has the name of an unexpected error in an engine, and nothing of the message, which can hold text of the upload', async () => {
     const lines = captureLog();
     const { url } = await startServer();
     const id = await transcribe(url, 'unexpected-SECRET-FROM-UPLOAD.mp3');
@@ -331,7 +331,7 @@ describe('cancelJob', () => {
     expect(result.data.cancelJob).toEqual({ id, state: 'DONE' });
   });
 
-  it('answers JOB_NOT_FOUND for an ID that no job has', async () => {
+  it('responds with JOB_NOT_FOUND for an ID that no job has', async () => {
     const { url } = await startServer();
 
     const result = await graphql(url, CANCEL, { id: 'nothing' });
@@ -351,7 +351,7 @@ describe('job', () => {
 });
 
 describe('the line', () => {
-  it('refuses a job that does not fit with QUEUE_FULL, and keeps the upload for later', async () => {
+  it('responds with QUEUE_FULL to a job that does not fit, and keeps the upload for later', async () => {
     const { url } = await startServer({ maxQueue: 1 });
     const slow = await transcribe(url, 'slow.mp3');
     await waitForState(url, slow, ['RUNNING']);

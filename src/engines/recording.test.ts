@@ -57,7 +57,7 @@ function beatSession(steady = true) {
 }
 
 /**
- * Parts that stand for ffmpeg and the models, with a record of what was asked of them. With `decode: false`, the file
+ * Parts that stand for ffmpeg and the models, with a record of the calls made to them. With `decode: false`, the file
  * is decoded by ffmpeg.
  */
 function fakeParts(options: { steady?: boolean; notes?: number; decode?: false } = {}) {

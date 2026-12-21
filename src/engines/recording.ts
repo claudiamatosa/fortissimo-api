@@ -71,7 +71,7 @@ export function recordingEngine(modelsDir: string, parts: Partial<RecordingParts
     report('tools', 1);
     signal.throwIfAborted();
 
-    // The models report their progress between windows, which is where a job that is cancelled can stop.
+    // Progress is reported between windows, which is where a job that is cancelled can stop.
     const between = (step: Step) => (fraction: number) => {
       signal.throwIfAborted();
       report(step, fraction);

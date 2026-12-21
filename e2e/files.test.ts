@@ -28,7 +28,7 @@ function rawGet(url: string, path: string): Promise<{ status: number; body: stri
 const filesOnDisk = (dataDir: string) => readdir(join(dataDir, 'files'));
 
 describe('POST /files', () => {
-  it('stores an upload and answers 201 with the ID, the name and the size', async () => {
+  it('stores an upload and responds with 201, the ID, the name and the size', async () => {
     const { url, dataDir } = await startServer();
 
     const response = await upload(url, 'song.mp3', 'twelve bytes');
@@ -50,7 +50,7 @@ describe('POST /files', () => {
     expect(body.name).not.toContain('/');
   });
 
-  it('answers 400 without a file', async () => {
+  it('responds with 400 without a file', async () => {
     const { url } = await startServer();
     const form = new FormData();
     form.set('note', 'no file here');
@@ -60,7 +60,7 @@ describe('POST /files', () => {
     expect(response.status).toBe(400);
   });
 
-  it('answers 400 when the file is in a field with another name', async () => {
+  it('responds with 400 when the file is in a field with another name', async () => {
     const { url, dataDir } = await startServer();
     const form = new FormData();
     form.set('upload', new Blob(['sound']), 'song.mp3');
@@ -71,7 +71,7 @@ describe('POST /files', () => {
     expect(await filesOnDisk(dataDir)).toEqual([]);
   });
 
-  it('answers 400 for a content type that is not multipart/form-data', async () => {
+  it('responds with 400 for a content type that is not multipart/form-data', async () => {
     const { url } = await startServer();
 
     const response = await fetch(`${url}/files`, {
@@ -323,7 +323,7 @@ describe('the bytes of the uploads that wait for a job', () => {
     expect((await upload(url, 'two.mp3', 'x'.repeat(16))).status).toBe(201);
   });
 
-  it('refuses a large upload against a full store at once, leaves nothing and keeps serving', async () => {
+  it('responds with 507 to a large upload against a full store at once, leaves nothing and keeps serving', async () => {
     const { url, dataDir } = await startServer(small);
     await upload(url, 'one.mp3', 'x'.repeat(20));
     const { hostname, port } = new URL(url);
@@ -370,7 +370,7 @@ describe('GET /files/:id', () => {
     ['an encoded absolute path', '/files/%2Fetc%2Fpasswd'],
     ['an encoded dot path', '/files/%2e%2e%2f%2e%2e%2fetc%2fpasswd'],
     ['a double encoded path', '/files/..%252F..%252Fetc%252Fpasswd'],
-  ])('answers 404 for %s', async (_name, path) => {
+  ])('responds with 404 for %s', async (_name, path) => {
     const { url } = await startServer();
 
     const { status, body } = await rawGet(url, path);
@@ -379,7 +379,7 @@ describe('GET /files/:id', () => {
     expect(body).not.toContain('root:');
   });
 
-  it('answers 404 for an upload, which is not a result', async () => {
+  it('responds with 404 for an upload, which is not a result', async () => {
     const { url } = await startServer();
     const { id } = (await (await upload(url, 'song.mp3', 'secret sound')).json()) as { id: string };
 

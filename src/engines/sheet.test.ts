@@ -47,7 +47,7 @@ const result = (extra: Partial<ReadResult> = {}): ReadResult => ({
   ...extra,
 });
 
-/** What the fake parts did, in order, and what the reader was asked. */
+/** What the fake parts did, in order, and what was passed to the reader. */
 function fakeParts(
   options: {
     read?: (blobs: Blob[], signal: AbortSignal | undefined, progress: (p: Progress) => void) => Promise<ReadResult>;
@@ -137,7 +137,7 @@ describe('sheetEngine', () => {
     }
   });
 
-  it('asks for each model of the reader with the reason reading-download, and gives the reader the bytes of the file', async () => {
+  it('requests each model of the reader with the reason reading-download, and passes the bytes of the file to the reader', async () => {
     const { parts, events, bytes } = fakeParts();
     await sheetEngine('/models', parts)([first], () => {}, never);
     expect(events.filter((e) => e.startsWith('model'))).toEqual(MODELS.map(() => 'model reading-download'));
@@ -156,7 +156,7 @@ describe('sheetEngine', () => {
     expect(() => blobs[0].map((blob) => structuredClone(blob))).not.toThrow();
   });
 
-  it('writes what core finds into the MusicXML, and returns the fields core finds', async () => {
+  it('writes the facts from core into the MusicXML, and returns them as fields', async () => {
     const { parts } = fakeParts();
     const found = await sheetEngine('/models', parts)([first], () => {}, never);
     const facts = describeSheet(MUSIC_XML, [], parser);
@@ -507,7 +507,7 @@ describe('sheetEngine', () => {
       expect(events.filter((e) => e.startsWith('close'))).toEqual(['close reader', 'close words']);
     });
 
-    it('lets the last page be read, because nothing is saved by stopping', async () => {
+    it('reads the last page, because nothing is saved by stopping', async () => {
       const { parts } = fakeParts({
         read: async (_blobs, signal, progress) => {
           progress({ step: 'pages', done: 3, total: 3, quarters: MOST_QUARTERS * 2 });

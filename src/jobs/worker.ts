@@ -12,7 +12,7 @@ if (!port) throw new Error('This file runs in a thread.');
 const send = (message: FromWorker, transfer: ArrayBuffer[] = []) => port.postMessage(message, transfer);
 
 /**
- * The real engines, each loaded only when a job of its kind runs, so that a thread of the stand-ins never loads the
+ * The real engines, each loaded only when a job of that kind runs, so that a thread of the stand-ins never loads the
  * models, and a sheet job never loads the recording stack.
  */
 function realEngines(modelsDir: string): Engines {

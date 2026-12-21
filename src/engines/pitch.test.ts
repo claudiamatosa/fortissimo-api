@@ -6,7 +6,7 @@ import { pitchFrames } from './pitch.ts';
 const tone = () => Float32Array.from({ length: 2 * 44100 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 44100));
 
 describe('pitchFrames', () => {
-  it('finds A4 in a tone, on WebAssembly, reports the fraction up to 1 and frees every tensor', async () => {
+  it('detects A4 in a tone, on WebAssembly, reports the fraction up to 1 and frees every tensor', async () => {
     const fractions: number[] = [];
     const { frames, onsets, contours } = await pitchFrames(tone(), (f) => fractions.push(f));
     const tensors = tf.memory().numTensors;
@@ -50,7 +50,7 @@ describe('pitchFrames', () => {
           largest = Math.max(largest, Math.abs(value - plain[name][i][j]));
         });
       });
-      // The two backends add floats in another order, which shows as about 6e-4 at most here, far below the thresholds that pick the notes.
+      // The two backends add floats in another order, which shows as about 6e-4 at most here, far below the thresholds that select the notes.
       expect(largest, name).toBeLessThan(2e-3);
     }
   }, 60_000);

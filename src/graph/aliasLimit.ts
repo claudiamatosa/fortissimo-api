@@ -11,8 +11,8 @@ import {
 export const MOST_ALIASES = 30;
 
 /**
- * A validation rule that refuses an operation with more than `MOST_ALIASES` aliases of one field. Equal fields without
- * aliases are merged into one, so aliases are the only way to ask for a field many times, and each copy is in the
+ * A validation rule: an operation with more than `MOST_ALIASES` aliases of one field is refused. Equal fields without
+ * aliases are merged into one, so aliases are the only way to hold a field many times in one request, and each copy is in the
  * response: a request of 100 kB could otherwise hold thousands of copies of a MusicXML. The aliases are counted with
  * every fragment in place, so that a fragment that is used many times counts each time.
  */
@@ -48,7 +48,7 @@ export function aliasLimit(context: ValidationContext): ASTVisitor {
   const countsOfFragment = (name: string): Map<string, number> => {
     const known = ofFragment.get(name);
     if (known) return known;
-    // A fragment that uses itself counts nothing here; the rule NoFragmentCycles refuses it.
+    // A fragment that uses itself counts nothing here; it is refused by the rule NoFragmentCycles.
     ofFragment.set(name, new Map());
     const counts = countsOf(fragments.get(name)?.selectionSet);
     ofFragment.set(name, counts);

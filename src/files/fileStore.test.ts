@@ -87,7 +87,7 @@ describe('get', () => {
 });
 
 describe('remove', () => {
-  it('deletes the files from disk and forgets them', async () => {
+  it('deletes the files from disk and no longer returns them', async () => {
     const a = await store.addBytes('a', new Uint8Array([1]));
     const b = await store.addBytes('b', new Uint8Array([2]));
 
@@ -210,7 +210,7 @@ describe('uploads that wait for a job', () => {
     expect(unref).toHaveBeenCalled();
   });
 
-  it('refuses an upload when the most that may wait are waiting, until one is taken or has expired', async () => {
+  it('rejects an upload when the most that may wait are waiting, until one is taken or has expired', async () => {
     store = await openFileStore(dir, { keepMinutes: 5, waiting: 2 });
     const first = await upload();
     await upload();

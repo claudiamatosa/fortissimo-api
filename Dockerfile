@@ -47,7 +47,7 @@ ENV DATA_DIR=/data
 ENV MODELS_DIR=/models
 # onnxruntime-node contains telemetry of Microsoft. The server also sets this: a second guard.
 ENV ORT_DISABLE_TELEMETRY=1
-# Lets glibc give large blocks back when the thread of a job ends: 205 MB after a job with it, about 1 GB without.
+# With this, glibc returns large blocks to the system when the thread of a job ends: 205 MB after a job with it, about 1 GB without.
 ENV MALLOC_MMAP_THRESHOLD_=131072
 
 VOLUME ["/data", "/models"]

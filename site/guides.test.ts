@@ -45,7 +45,7 @@ describe('hosting.md', () => {
     for (const name of names) expect(hosting, name).toContain(`\`${name}\``);
   });
 
-  it('says for every variable whether compose.yaml passes it, and compose.yaml passes what the guide says', () => {
+  it('marks for every variable whether compose.yaml passes it, and compose.yaml passes the variables that are marked', () => {
     const passed = [...read('compose.yaml').matchAll(/^\s+([A-Z_]+): \$\{\1:-\}/gm)].map((match) => match[1]);
     const rows = [...hosting.matchAll(/^\| `([A-Z_]+)`\s*\|.*\|\s*(Yes|No)\s*\|$/gm)];
     const described = rows.filter((row) => row[2] === 'Yes').map((row) => row[1]);
@@ -63,7 +63,7 @@ describe('hosting.md', () => {
     expect(rows).toHaveLength(11);
   });
 
-  it('does not tell the reader to set a variable that compose.yaml does not pass in a .env file', () => {
+  it('has no instruction to set, in a .env file, a variable that compose.yaml does not pass', () => {
     const notPassed = ['PORT', 'DATA_DIR', 'MODELS_DIR', 'NODE_ENV'];
     const sentences = hosting.split(/(?<=[.:])\s+|\n/).filter((sentence) => sentence.includes('.env'));
 

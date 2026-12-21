@@ -46,7 +46,7 @@ async function loadModel(): Promise<tf.GraphModel> {
   );
 }
 
-/** The backends of TensorFlow.js that Basic Pitch can run on here: the plain one exists to check the other. */
+/** The backends of TensorFlow.js that Basic Pitch can run on here: the plain one is for checking the other. */
 export type Backend = 'wasm' | 'cpu';
 
 let patched: Promise<void> | undefined;

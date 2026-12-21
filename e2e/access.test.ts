@@ -51,7 +51,7 @@ describe('with an API key', () => {
     ['a wrong key', 'a-wrong-secret-key'],
     ['a key of another length', 'x'],
     ['an empty key', ''],
-  ])('POST /files refuses %s', async (_name, key) => {
+  ])('POST /files responds with 401 to %s', async (_name, key) => {
     const { url, dataDir } = await startServer({ apiKey: KEY });
 
     const response = await upload(url, 'song.mp3', 'sound', key === undefined ? {} : bearer(key));
@@ -66,7 +66,7 @@ describe('with an API key', () => {
     expect((await upload(url, 'song.mp3', 'sound', bearer(KEY))).status).toBe(201);
   });
 
-  it('refuses a key that is not a Bearer token', async () => {
+  it('responds with 401 to a key that is not a Bearer token', async () => {
     const { url } = await startServer({ apiKey: KEY });
 
     const response = await upload(url, 'song.mp3', 'sound', { authorization: KEY });
@@ -74,14 +74,14 @@ describe('with an API key', () => {
     expect(response.status).toBe(401);
   });
 
-  it('GET /files/:id refuses without the key and answers 404 with it', async () => {
+  it('GET /files/:id responds with 401 without the key and with 404 with it', async () => {
     const { url } = await startServer({ apiKey: KEY });
 
     expect((await fetch(`${url}/files/abc`)).status).toBe(401);
     expect((await fetch(`${url}/files/abc`, { headers: bearer(KEY) })).status).toBe(404);
   });
 
-  it('POST /graphql refuses without the key and works with it', async () => {
+  it('POST /graphql responds with 401 without the key and works with it', async () => {
     const { url } = await startServer({ apiKey: KEY });
 
     const refused = await fetch(`${url}/graphql`, {
@@ -94,7 +94,7 @@ describe('with an API key', () => {
     expect(await graphql(url, LIMITS, {}, bearer(KEY))).toEqual({ data: { limits: { seconds: 600 } } });
   });
 
-  it('GET /graphql refuses without the key', async () => {
+  it('GET /graphql responds with 401 without the key', async () => {
     const { url } = await startServer({ apiKey: KEY });
 
     const response = await fetch(`${url}/graphql?query=${encodeURIComponent(LIMITS)}`, {
@@ -104,7 +104,7 @@ describe('with an API key', () => {
     expect(response.status).toBe(401);
   });
 
-  it('the socket refuses without the key and works with it', async () => {
+  it('the socket is closed without the key and works with it', async () => {
     const { url } = await startServer({ apiKey: KEY });
 
     // 4403 is the close code Forbidden of graphql-ws (see the guide Limits and failures).
@@ -135,7 +135,7 @@ describe('ALLOWED_ORIGINS', () => {
     expect(other.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('answers a preflight request of a listed origin without the key', async () => {
+  it('responds to a preflight request of a listed origin without the key', async () => {
     const { url } = await startServer({ allowedOrigins: ['https://app.example'], apiKey: KEY });
     const headers = {
       origin: 'https://app.example',
@@ -161,7 +161,7 @@ describe('ALLOWED_ORIGINS', () => {
 });
 
 describe('the origin of the socket', () => {
-  /** Opens a socket with these headers and answers how the handshake ended. */
+  /** Opens a socket with these headers and returns how the handshake ended. */
   function open(url: string, headers: Record<string, string>): Promise<string> {
     const socket = new WebSocket(`${url.replace('http', 'ws')}/graphql`, 'graphql-transport-ws', { headers });
     return new Promise((resolve) => {
@@ -190,20 +190,20 @@ describe('the origin of the socket', () => {
     expect(await open(url, { origin: 'https://app.example' })).toBe('open');
   });
 
-  it('refuses another origin with 403 at the handshake', async () => {
+  it('responds with 403 to another origin at the handshake', async () => {
     const { url } = await startServer({ allowedOrigins: allowed });
 
     expect(await open(url, { origin: 'https://evil.example' })).toBe('refused 403');
   });
 
-  it('refuses another origin when an API key is set, even with the key in the headers', async () => {
+  it('responds with 403 to another origin when an API key is set, even with the key in the headers', async () => {
     const { url } = await startServer({ allowedOrigins: allowed, apiKey: KEY });
 
     expect(await open(url, { origin: 'https://evil.example' })).toBe('refused 403');
     expect(await open(url, { origin: 'https://evil.example', ...bearer(KEY) })).toBe('refused 403');
   });
 
-  it('accepts the origin of the server itself, and still refuses another origin', async () => {
+  it('accepts the origin of the server, and still responds with 403 to another origin', async () => {
     const { url } = await startServer();
 
     expect(await open(url, { origin: url })).toBe('open');
@@ -211,7 +211,7 @@ describe('the origin of the socket', () => {
     expect(await open(url, { origin: `https://${new URL(url).host}` })).toBe('open');
   });
 
-  it('refuses every origin when none is listed, and accepts a request without Origin', async () => {
+  it('responds with 403 to every origin when none is listed, and accepts a request without Origin', async () => {
     const { url } = await startServer();
 
     expect(await open(url, { origin: 'https://app.example' })).toBe('refused 403');
@@ -386,7 +386,7 @@ describe('errors', () => {
     }
   });
 
-  it('give a body that cannot be read as JSON a short answer without a stack', async () => {
+  it('give a body that cannot be read as JSON a short response without a stack', async () => {
     const { url } = await startServer({ sandbox: false });
 
     const response = await fetch(`${url}/graphql`, {

@@ -7,7 +7,7 @@ type Parts = NonNullable<Parameters<typeof createServer>[1]>;
 
 export interface TestServer {
   url: string;
-  /** The folder of uploads and results, so that a test can see what is left on disk. */
+  /** The folder of uploads and results, so that a test can read what is left on disk. */
   dataDir: string;
   close(): Promise<void>;
 }
@@ -74,7 +74,7 @@ export async function upload(
 /** Uploads a file and returns the ID. */
 export async function uploaded(url: string, name: string): Promise<string> {
   const response = await upload(url, name);
-  if (response.status !== 201) throw new Error(`Upload answered ${response.status}`);
+  if (response.status !== 201) throw new Error(`The upload ended with the status ${response.status}`);
   return ((await response.json()) as { id: string }).id;
 }
 
@@ -90,14 +90,14 @@ export async function transcribe(url: string, name: string): Promise<string> {
   return data.transcribeRecording.id;
 }
 
-/** Asks for the job again and again until it has one of the states, or fails after `timeoutMs`. */
+/** Sends the query for the job again and again until the job has one of the states, or fails after `timeoutMs`. */
 export async function waitForState(
   url: string,
   id: string,
   states: string[],
   extra = '',
   timeoutMs = 20_000,
-  // biome-ignore lint/suspicious/noExplicitAny: the shape depends on the fields that a test asks for
+  // biome-ignore lint/suspicious/noExplicitAny: the shape depends on the fields in the query of a test
 ): Promise<any> {
   const until = Date.now() + timeoutMs;
   for (;;) {

@@ -23,7 +23,7 @@ The server downloads each model once, from an address that names one exact versi
 | HTDemucs, as ONNX   | Separates the voice from the music, which leaves the backing track. | https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx   | 180,534,758   | `e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077` |
 | Beat This!, as ONNX | Detects the beats and the first beat of each bar.                   | https://huggingface.co/openmirlab/beat-this-onnx/resolve/1677583e5382330c61ea206c5b84a1460f5cbe0a/beat_this_final0.onnx | 83,164,295    | `44405c59fe2448e89bada9b2aba865268f510a4e7643cec91023fdf92497981d` |
 
-Basic Pitch detects the notes of the melody. Its model comes in the npm package `@spotify/basic-pitch` 1.0.1, so it is part of the image and is not downloaded.
+Basic Pitch detects the notes of the melody. The model of Basic Pitch comes in the npm package `@spotify/basic-pitch` 1.0.1, so it is part of the image and is not downloaded.
 
 ### Sheet music
 
@@ -48,7 +48,7 @@ The recording models add up to 263,699,053 bytes (264 MB) and the sheet music mo
 
 fortissimo-api is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). The text is in the file `LICENSE` of the repository.
 
-If you run the server unchanged, no condition of the licence applies to that. If you give copies to other people, such as a built image, sections 4 to 6 apply: the licence and the source go with the copies. If you change the server and people use your changed version over a network, section 13 requires you to offer them the source code of your changed version, prominently and at no charge. This is a summary, not legal advice: the licence text decides, and it is in the file `LICENSE`.
+If you run the server unchanged, no condition of the licence applies to that. If you give copies to other people, such as a built image, sections 4 to 6 apply: the licence and the source go with the copies. If you change the server and people use your changed version over a network, section 13 requires you to offer them the source code of your changed version, prominently and at no charge. This is a summary, not legal advice: the licence text is what counts, and it is in the file `LICENSE`.
 
 ### homr
 

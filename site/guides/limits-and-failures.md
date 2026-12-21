@@ -119,7 +119,7 @@ Try: cut the recording into parts of less than 10 minutes, for example with `ffm
 
 ### `SOUND`
 
-Not returned by this server today: a file whose sound can't be decoded ends as `UNSUPPORTED`. The value is listed because fortissimo-core has this reason. A program that reads `failure` should still handle it.
+Not returned by this server today: a file with sound that can't be decoded ends as `UNSUPPORTED`. The value is listed because it is a reason of fortissimo-core. A program that reads `failure` should still handle it.
 
 ### `READING_DOWNLOAD`
 

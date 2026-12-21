@@ -12,7 +12,7 @@ const scoreQuery = (inner: string) => `{ job(id: "x") { result { ... on Recordin
 const tooMany = (field: string) => `The field "${field}" has more than ${MOST_ALIASES} aliases in this operation.`;
 
 describe('aliasLimit', () => {
-  it(`accepts ${MOST_ALIASES} aliases of one field, and refuses one more`, () => {
+  it(`accepts ${MOST_ALIASES} aliases of one field, and reports an error for one more`, () => {
     expect(errorsOf(scoreQuery(aliases(MOST_ALIASES, 'musicXml')))).toEqual([]);
     expect(errorsOf(scoreQuery(aliases(MOST_ALIASES + 1, 'musicXml')))).toEqual([tooMany('musicXml')]);
   });

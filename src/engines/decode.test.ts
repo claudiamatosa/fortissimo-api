@@ -18,7 +18,7 @@ function children(): string[] {
       .trim()
       .split('\n');
   } catch {
-    // pgrep ends with 1 when it finds nothing.
+    // pgrep ends with 1 when there is no match.
     return [];
   }
 }
@@ -102,7 +102,7 @@ describe('decode', () => {
     expect(children()).toEqual([]);
   });
 
-  it('rejects as too long a file whose stream goes on past 10 minutes although the header says 1 second', async () => {
+  it('rejects as too long a file with a stream that goes on past 10 minutes although the duration in the header is 1 second', async () => {
     // Two chained Ogg streams: the duration is read from the end, which is the second, short stream.
     const long = join(dir, 'long.ogg');
     const short = join(dir, 'short.ogg');
@@ -172,7 +172,7 @@ describe('decode', () => {
   });
 
   describe('with files that name other files', () => {
-    it('refuses an ffconcat file that names a real neighbour, and the neighbour is not decoded', async () => {
+    it('rejects an ffconcat file that names a real neighbour, and the neighbour is not decoded', async () => {
       await copyFile(fixture('tone.mp3'), join(dir, 'secret.mp3'));
       const list = join(dir, 'list.mp3');
       await writeFile(list, 'ffconcat version 1.0\nfile secret.mp3\n');
@@ -180,7 +180,7 @@ describe('decode', () => {
       expect(children()).toEqual([]);
     });
 
-    it('refuses an HLS playlist with a local segment', async () => {
+    it('rejects an HLS playlist with a local segment', async () => {
       await copyFile(fixture('tone.mp3'), join(dir, 'segment.mp3'));
       const playlist = join(dir, 'playlist.mp3');
       await writeFile(
@@ -191,7 +191,7 @@ describe('decode', () => {
       expect(children()).toEqual([]);
     });
 
-    it('refuses a text file that stands for an SDP session or a lavfi graph', async () => {
+    it('rejects a text file that stands for an SDP session or a lavfi graph', async () => {
       const sdp = join(dir, 'session.sdp');
       await writeFile(sdp, 'v=0\no=- 0 0 IN IP4 127.0.0.1\ns=x\nc=IN IP4 127.0.0.1\nt=0 0\nm=audio 5004 RTP/AVP 0\n');
       const graph = join(dir, 'graph.mp3');

@@ -28,7 +28,7 @@ export function createResolvers({ config, queue, files, fileBytes }: Dependencie
   const claimed = new Set<string>();
   // The name of the upload of a recording, which RecordingScore.musicXml uses as the title.
   const titles = new WeakMap<StoredRecordingResult, string>();
-  // The MusicXML of each level of a result, built once, because one request can ask for it many times.
+  // The MusicXML of each level of a result, built once, because one request can hold the field many times.
   const written = new WeakMap<StoredRecordingResult, Map<string, string>>();
 
   /** The uploads with these IDs. Nothing is taken until `claim` is called, so a mutation that fails leaves them be. */

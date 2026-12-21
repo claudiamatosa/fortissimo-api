@@ -15,7 +15,7 @@ export default defineConfig({
     // The seconds and the memory of each job are printed for passing tests too.
     silent: false,
     reporters: ['verbose'],
-    // The memory is measured after a collection, which only a process started with this flag can ask for.
+    // The memory is measured after a collection, which is possible only in a process started with this flag.
     execArgv: ['--expose-gc'],
   },
 });

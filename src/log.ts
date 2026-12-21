@@ -10,8 +10,8 @@ export const SERVER_FAULTS: readonly FailureReason[] = ['failed', 'download', 'r
 const NODE_CODE = /^[A-Z][A-Z0-9_]*$/;
 
 /**
- * An error for the log, with nothing of an upload in it. The message of an error can quote what it failed on, such as a
- * parser that quotes text of a page, or a path. So only these are written:
+ * An error for the log, with nothing of an upload in it. The message of an error can hold text of what it failed on, such
+ * as text of a page in an error of a parser, or a path. So only these are written:
  *
  * - an EngineError of a fault of the server (`failed`, `download`, `reading-download`): the message, which is a fixed
  *   text of this repository;

@@ -155,7 +155,7 @@ export function createQueue({ run, files, maxQueue, keepMinutes, maxJobMinutes, 
     running = { id, controller, settled };
   };
 
-  /** Sends the readers of the waiting jobs from this place on a new copy, because their place in line changed. */
+  /** Sends the readers of the waiting jobs from this place on a new copy, because the place in line of each changed. */
   const renumber = (from: number) => {
     for (const id of waiting.slice(from)) change(id, {});
   };

@@ -25,7 +25,7 @@ interface Call {
   reject: (e: unknown) => void;
 }
 
-/** A run whose jobs end when the test ends them. A job that is aborted rejects, as a real run does. */
+/** A run with jobs that end when the test ends them. A job that is aborted rejects, as a real run does. */
 function fakeRun() {
   const calls: Call[] = [];
   const run: Run = (input, onUpdate, signal) =>
@@ -569,7 +569,7 @@ describe('queue', () => {
   });
 
   describe('close', () => {
-    it('cancels what runs and what waits, removes their uploads and clears every timer', async () => {
+    it('cancels what runs and what waits, removes the uploads of those jobs and clears every timer', async () => {
       const { queue, calls, removed } = setup();
       const done = queue.add(recordingInput('done'));
       calls[0]?.resolve(sheet);
@@ -608,7 +608,7 @@ describe('queue', () => {
       expect(ended).toBe(true);
     });
 
-    it('refuses new jobs and ends every reader', async () => {
+    it('throws for new jobs and ends every reader', async () => {
       const { queue } = setup();
       const job = queue.add(recordingInput('a'));
       const reading = (async () => {

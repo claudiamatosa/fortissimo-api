@@ -17,7 +17,7 @@ describe('onnx', () => {
     expect(process.env.ORT_DISABLE_TELEMETRY).toBe('1');
   });
 
-  // The guard reads the copy of the environment that the thread has, so a Worker started with an `env` of its own could
+  // The guard reads the copy of the environment that the thread has, so a Worker started with a separate `env` could
   // pass it with ORT_DISABLE_TELEMETRY=1 although the main thread never set it. Only code in this repository starts
   // the threads, and none does that.
   it('loads in a thread only when the main thread has switched the telemetry off', async () => {

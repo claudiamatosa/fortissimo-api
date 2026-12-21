@@ -12,7 +12,7 @@ Where things start, with \`code\` and <b>tags</b>.
 """
 type Query {
   """
-  Finds a thing.
+  Returns a thing.
   """
   thing(
     """
@@ -68,7 +68,14 @@ describe('renderReference', () => {
   it('gives every field, argument, enum value and member with the description', () => {
     const html = renderReference(SMALL);
 
-    for (const text of ['Finds a thing.', 'The ID of the thing.', 'How many.', 'The name.', 'Like blood.', 'Either.']) {
+    for (const text of [
+      'Returns a thing.',
+      'The ID of the thing.',
+      'How many.',
+      'The name.',
+      'Like blood.',
+      'Either.',
+    ]) {
       expect(html).toContain(text);
     }
     expect(html).toContain('<code>count</code>');

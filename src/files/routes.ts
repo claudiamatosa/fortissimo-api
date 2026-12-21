@@ -34,7 +34,7 @@ export function fileRoutes(files: FileStore, fileBytes: number, uploadMs: number
     limitArrival(req, res, uploadMs);
     let parser: busboy.Busboy;
     try {
-      // One byte more than the limit, so that a file of exactly the limit is not cut short and a larger one is seen.
+      // One byte more than the limit, so that a file of exactly the limit is not cut short and a larger one passes the limit.
       parser = busboy({
         headers: req.headers,
         defParamCharset: 'utf8',

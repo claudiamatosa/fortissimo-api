@@ -51,7 +51,7 @@ export const isRecordingFormat = (formatName: unknown): boolean =>
 /**
  * The input as the programs read it: a file on disk and nothing else, in one of the formats. The `file:` prefix keeps
  * a name such as `-y.mp3`, `concat:…` or `http://…` a name, the list of protocols keeps a playlist from opening
- * anything but files, and the list of formats keeps both programs from choosing any other demuxer.
+ * anything but files, and the list of formats keeps any other demuxer from being used by either program.
  */
 const input = (path: string) => [
   '-protocol_whitelist',
@@ -69,7 +69,7 @@ const makeDeadline = (limit: number) => {
 };
 type TimeLeft = ReturnType<typeof makeDeadline>;
 
-/** The duration when it is a number of seconds above 0, and otherwise not known: the file says it, so it is not trusted. */
+/** The duration when it is a number of seconds above 0, and otherwise not known: it comes from the file, so it is not trusted. */
 export const knownDuration = (value: unknown): number | undefined => {
   const seconds = Number(value);
   return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
@@ -86,8 +86,8 @@ const startError = (error: unknown, name: string) =>
   serverFault(error, codeOf(error) === 'ENOENT' ? `${name} is missing` : `${name} could not be started`);
 
 /**
- * The duration in seconds, or undefined when the file does not give a usable one. Refuses a file with no sound and a
- * file that is not in one of the formats.
+ * The duration in seconds, or undefined when the file does not give a usable one. Rejects for a file with no sound and
+ * for a file that is not in one of the formats.
  */
 function probe(path: string, signal: AbortSignal, timeLeft: TimeLeft): Promise<number | undefined> {
   const args = [
@@ -255,7 +255,7 @@ function stream(path: string, frames: number, signal: AbortSignal, timeLeft: Tim
 
 /**
  * The recording at 44.1 kHz in stereo. Rejects with EngineError: 'unsupported' when ffmpeg can't read it, 'too-long'
- * over MAX_SECONDS, whatever the file says about the duration; and with the reason of the signal when it aborts. ffprobe
+ * over MAX_SECONDS, whatever duration the file holds; and with the reason of the signal when it aborts. ffprobe
  * and ffmpeg share one time limit, `limit` in milliseconds.
  */
 export async function decode(path: string, signal: AbortSignal, limit = TIME_LIMIT_MS): Promise<Stereo> {

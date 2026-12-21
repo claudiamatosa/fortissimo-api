@@ -59,8 +59,8 @@ async function checkLimits(files: StoredFile[]): Promise<void> {
 /**
  * The files as blobs in memory, read one after another so that a stop part-way holds as little as possible. homr-web
  * posts them to a separate thread, and a blob backed by a file (`openAsBlob`) can't be posted to another thread. A blob
- * copies the bytes it is made from, so each buffer is let go as soon as its blob exists. A file that can't be read
- * (for example one removed after the sizes were checked) fails as `openError` says.
+ * copies the bytes it is made from, so each buffer is let go as soon as the blob of that buffer exists. A file that can't be read
+ * (for example one removed after the sizes were checked) fails with the error that `openError` returns.
  */
 async function blobsOf(files: StoredFile[], signal: AbortSignal): Promise<Blob[]> {
   const blobs: Blob[] = [];
@@ -76,7 +76,7 @@ async function blobsOf(files: StoredFile[], signal: AbortSignal): Promise<Blob[]
 
 /**
  * The EngineError for an error of the reader. For a fault of the server (a model that does not load, no memory) the
- * message is a fixed text, because it is logged, and the message of the reader could quote a page.
+ * message is a fixed text, because it is logged, and the message of the reader could hold text of a page.
  */
 function fromReadError(error: ReadError): EngineError {
   const reason = failureOfReadError(error.kind);

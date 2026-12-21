@@ -8,7 +8,7 @@ import { type Onnx, separate } from './separate.ts';
 const WINDOW = 343_980;
 const VOCALS = 3;
 
-/** A runtime whose session gives 0.25 for the voice and nothing for the other sources, or fails. */
+/** A runtime with a session that gives 0.25 for the voice and nothing for the other sources, or fails. */
 function fakeOnnx(fail = false) {
   const seen = { released: 0, created: [] as { bytes: number; options: unknown }[] };
   const session = {

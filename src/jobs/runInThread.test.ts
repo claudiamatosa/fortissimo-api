@@ -211,7 +211,7 @@ describe('runInThread', () => {
       return { files, removed };
     };
 
-    it('fails a job whose thread dies, and goes on with the next job', async () => {
+    it('fails a job when the thread of the job dies, and goes on with the next job', async () => {
       const before = threads();
       const { files, removed } = fakeFiles();
       const queue = createQueue({ run, files, maxQueue: 3, keepMinutes: 10 });

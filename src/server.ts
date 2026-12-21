@@ -53,7 +53,7 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
-// An error that Express meets, such as a body that is not JSON, is answered in short, with no stack. A fault of the
+// An error inside Express, such as a body that is not JSON, gets a short response, with no stack. A fault of the
 // server (500) is logged with the cause, and the rest of the body is not read.
 const answerError: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
@@ -103,7 +103,7 @@ export async function createServer(config: Config, parts: Parts = {}): Promise<R
   const socketServer = useServer(
     {
       schema,
-      // graphql-ws validates on its own, with the same rules as Apollo Server below.
+      // graphql-ws validates apart from Apollo Server, with the same rules as Apollo Server below.
       validate: (schema, document) => validate(schema, document, [...specifiedRules, aliasLimit]),
       // The key of a socket comes in the first message, because a browser can't set a header on a socket.
       onConnect: ({ connectionParams }) =>

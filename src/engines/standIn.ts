@@ -51,7 +51,7 @@ function withProgram(name: string, signal: AbortSignal): Promise<void> {
 
 /**
  * What the name of a file makes a stand-in do: `fail-<reason>` rejects, `crash` exits a thread, `slow` waits, and
- * `child` starts a program (see `withProgram`), and `unexpected` throws an error that quotes the name.
+ * `child` starts a program (see `withProgram`), and `unexpected` throws an error with the name in the message.
  */
 function react(name: string, signal: AbortSignal): Promise<void> | undefined {
   signal.throwIfAborted();
@@ -65,7 +65,7 @@ function react(name: string, signal: AbortSignal): Promise<void> | undefined {
     });
   }
   if (name.startsWith('child')) return withProgram(name, signal);
-  // An error of a parser that quotes what it read, which the log must not hold.
+  // An error of a parser, with text that it read in the message, which the log must not hold.
   if (name.startsWith('unexpected')) throw new SyntaxError(`Unexpected token in ${name}`);
   return undefined;
 }

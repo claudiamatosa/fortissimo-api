@@ -41,7 +41,7 @@ describe('the schema', () => {
     expect(undescribedPaths()).toEqual([]);
   });
 
-  it('has the failure reasons of fortissimo-core that a server can meet', () => {
+  it('has the failure reasons of fortissimo-core that can happen on a server', () => {
     expect(enumValues('FailureReason')).toEqual(SERVER_REASONS.map(toEnumName));
   });
 

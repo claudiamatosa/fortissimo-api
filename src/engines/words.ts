@@ -45,7 +45,7 @@ const wordsOf = ({ data }: RecognizeResult): Word[] =>
     ),
   );
 
-/** The strip as a PNG, or nothing when its size or pixels can't be right, as for a strip made from a bad upload. */
+/** The strip as a PNG, or nothing when the size or the pixels can't be right, as for a strip made from a bad upload. */
 async function pngOf({ width, height, data }: Strip): Promise<Buffer | undefined> {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return undefined;
   if (width * height > MOST_PIXELS || data.length < width * height * 4) return undefined;
@@ -111,7 +111,7 @@ export function createStripReader({ langPath = LANG_PATH, startLimitMs = START_L
     current.worker = (async () => {
       await checkEnglish(langPath);
       if (current.ended) throw new Error('The reader is closed.');
-      // The thread is announced while createWorker runs its first lines, before it returns.
+      // The thread is published on the channel while the first lines of createWorker run, before createWorker returns.
       const found = ({ worker }: { worker: Thread }) => {
         current.thread ??= worker;
       };

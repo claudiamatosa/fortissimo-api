@@ -6,7 +6,7 @@ import { onnx, SESSION_OPTIONS } from './onnx.ts';
 /** The parts of onnxruntime-node that HTDemucs uses, so that a test can give others. */
 export type Onnx = Pick<typeof onnx, 'InferenceSession' | 'Tensor'>;
 
-/** The bytes as an ArrayBuffer of their own, which a large file read from disk already is. */
+/** The bytes as a separate ArrayBuffer, which a large file read from disk already is. */
 const wholeBuffer = (bytes: Buffer): ArrayBuffer =>
   bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
     ? (bytes.buffer as ArrayBuffer)

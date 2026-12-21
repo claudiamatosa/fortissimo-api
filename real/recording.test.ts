@@ -33,7 +33,7 @@ function memory(): number {
 }
 
 describe.skipIf(!folder)('the recording engine on the songs in REAL_FILES', () => {
-  it('finds songs to read', () => {
+  it('has songs to read', () => {
     expect(songs.length).toBeGreaterThan(0);
   });
 

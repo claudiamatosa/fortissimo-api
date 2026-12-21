@@ -129,7 +129,7 @@ A response while the job runs:
 
 ### Or follow it with a subscription
 
-Instead of asking again and again, a program can subscribe, and the server sends the job each time something changes and once more when it ends. Subscriptions use the `graphql-ws` protocol over a web socket at `ws://localhost:4000/graphql`, so `curl` can't do it. This is a short example for Node, with the packages `graphql-ws` and `ws`:
+Instead of sending the query again and again, a program can subscribe, and the server sends the job each time something changes and once more when it ends. Subscriptions use the `graphql-ws` protocol over a web socket at `ws://localhost:4000/graphql`, so `curl` can't do it. This is a short example for Node, with the packages `graphql-ws` and `ws`:
 
 ```graphql
 subscription ($id: ID!) {

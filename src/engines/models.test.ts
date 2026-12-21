@@ -193,7 +193,7 @@ describe('modelPath', () => {
     expect(await readFile(path)).toEqual(content);
   });
 
-  it('refuses a file that differs on disk from what was received, and leaves nothing', async () => {
+  it('rejects a file that differs on disk from what was received, and leaves nothing', async () => {
     disk.mode = 'lose';
     expect(await reasonOf(modelPath(model, dir, 'download', undefined, undefined, async () => respond(content)))).toBe(
       'download',
@@ -243,7 +243,7 @@ describe('modelPath', () => {
       return { fetcher: fetcher as unknown as typeof fetch, release, calls: fetcher };
     }
 
-    it('lets a second caller stop waiting with the reason of its own signal', async () => {
+    it('ends the wait of a second caller with the reason of the signal of that caller', async () => {
       const { fetcher, release } = gated();
       const first = modelPath(model, dir, 'download', undefined, undefined, fetcher);
       const own = new AbortController();

@@ -80,7 +80,7 @@ describe('readConfig', () => {
     ['PORT', '65536'],
     ['MAX_JOB_MINUTES', '1.5'],
     ['ENGINE', 'other'],
-  ])('refuses %s=%s', (name, value) => {
+  ])('throws for %s=%s', (name, value) => {
     expect(() => readConfig({ [name]: value })).toThrow(name);
   });
 

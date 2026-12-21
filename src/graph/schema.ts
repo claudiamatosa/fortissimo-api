@@ -7,7 +7,7 @@ import type { FailureReason } from '@claudiamatosa/fortissimo-core/engine/types'
  */
 export const typeDefs: string = readFileSync(new URL('../../schema.graphql', import.meta.url), 'utf8');
 
-/** The failure reasons of fortissimo-core that a server can meet, in the order of the `FailureReason` enum. */
+/** The failure reasons of fortissimo-core that can happen on a server, in the order of the `FailureReason` enum. */
 export const SERVER_REASONS: readonly FailureReason[] = [
   'unsupported',
   'download',

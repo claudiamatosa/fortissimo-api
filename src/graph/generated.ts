@@ -23,7 +23,7 @@ export type BeatGrid = {
   bpm: Scalars['Float']['output'];
 };
 
-/** Why a job has the state `FAILED`. Some reasons of fortissimo-core are not listed, because a server can't have them. */
+/** Why a job has the state `FAILED`. Some reasons of fortissimo-core are not listed, because they can't happen on a server. */
 export type FailureReason =
   /** A model file for recordings could not be downloaded or did not match the fingerprint that was expected. */
   | 'DOWNLOAD'
@@ -37,7 +37,7 @@ export type FailureReason =
   | 'NO_MUSIC'
   /** A model file for reading sheet music could not be downloaded or did not match the fingerprint that was expected. */
   | 'READING_DOWNLOAD'
-  /** Not returned by this server today: a file whose sound can't be decoded ends as `UNSUPPORTED`. It is listed because fortissimo-core has this reason. */
+  /** Not returned by this server today: a file with sound that can't be decoded ends as `UNSUPPORTED`. It is listed because it is a reason of fortissimo-core. */
   | 'SOUND'
   /** A time signature that cannot be used was found. */
   | 'TIME_SIGNATURE'
@@ -194,7 +194,7 @@ export type RecordingScore = {
   beats: BeatGrid;
   /** The melody as MusicXML, for a violin. The score is worked out when it is asked for, so every level can be read from one job. */
   musicXml: Scalars['String']['output'];
-  /** The notes that were sung or played, in order of their start. */
+  /** The notes that were sung or played, in order of start time. */
   notes: Array<Note>;
 };
 
@@ -244,7 +244,7 @@ export type Step =
 /** The operations that send a message each time something changes. They are served over the `graphql-ws` protocol. */
 export type Subscription = {
   __typename?: 'Subscription';
-  /** Sends the job each time the state, the step, the fraction, the pages or the place in line changes, and once more when it ends. A client that does not use subscriptions can ask for `job` again and again instead of subscribing. */
+  /** Sends the job each time the state, the step, the fraction, the pages or the place in line changes, and once more when it ends. Without subscriptions, send the query `job` again and again instead. */
   jobUpdated: Job;
 };
 

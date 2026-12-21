@@ -124,7 +124,7 @@ describe('createStripReader', () => {
     ).toBe('II. Adagio');
   });
 
-  it('reads a strip that has more bytes than pixels, and one whose bytes are a view into a larger buffer', async () => {
+  it('reads a strip that has more bytes than pixels, and one with bytes that are a view into a larger buffer', async () => {
     const { read, close } = createStripReader();
     const heading = await headingStrip();
     const padded = new Uint8ClampedArray(heading.data.length + 8);
@@ -240,7 +240,7 @@ describe('createStripReader', () => {
     expect(JSON.parse(stdout)).toEqual(['II.', 'Adagio']);
   });
 
-  it('refuses a second read while one runs, and reads on afterwards', async () => {
+  it('rejects a second read while one runs, and reads on afterwards', async () => {
     const { read, close } = createStripReader();
     const strip = await headingStrip();
     const signal = new AbortController().signal;

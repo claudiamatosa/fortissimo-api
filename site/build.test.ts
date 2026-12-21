@@ -73,7 +73,7 @@ describe('buildSite', () => {
     }
   });
 
-  it('finds a request to another site in CSS, also when it has no protocol', () => {
+  it('matches a request to another site in CSS, also when the address has no protocol', () => {
     expect(OTHER_SITE_CSS.test('a{background:url(//host/x.png)}')).toBe(true);
     expect(OTHER_SITE_CSS.test('a{background:url("https://host/x.png")}')).toBe(true);
     expect(OTHER_SITE_CSS.test('a{background:url(x.png)}')).toBe(false);

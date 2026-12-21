@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, rename, rm } from 'node:fs/promises';
+import { type FileHandle, mkdir, open, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Model } from '@claudiamatosa/fortissimo-core/engine/models';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
@@ -9,8 +9,16 @@ export type { Model };
 
 type Reason = 'download' | 'reading-download';
 
+interface Running {
+  promise: Promise<string>;
+  /** The signal of the call that started the download. */
+  signal: AbortSignal | undefined;
+  received: number;
+  listeners: Set<(received: number) => void>;
+}
+
 /** Downloads in progress, by file, so that two calls for one model share one download. */
-const running = new Map<string, Promise<string>>();
+const running = new Map<string, Running>();
 
 async function hashOfFile(path: string): Promise<string | undefined> {
   const hash = createHash('sha256');
@@ -23,11 +31,20 @@ async function hashOfFile(path: string): Promise<string | undefined> {
   return hash.digest('hex');
 }
 
+async function writeWhole(file: FileHandle, chunk: Uint8Array): Promise<void> {
+  let at = 0;
+  while (at < chunk.byteLength) {
+    const { bytesWritten } = await file.write(chunk, at, chunk.byteLength - at);
+    if (bytesWritten <= 0) throw new Error('Nothing could be written.');
+    at += bytesWritten;
+  }
+}
+
 async function download(
   model: Model,
   path: string,
   reason: Reason,
-  onBytes: ((received: number) => void) | undefined,
+  entry: Running,
   signal: AbortSignal | undefined,
   fetcher: typeof fetch,
 ): Promise<void> {
@@ -37,34 +54,46 @@ async function download(
     if (!response.ok || !response.body)
       throw new EngineError(reason, `The model request ended with ${response.status}.`);
     const hash = createHash('sha256');
-    let received = 0;
     const file = await open(part, 'w');
     const reader = response.body.getReader();
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        received += value.byteLength;
-        if (received > model.bytes) {
-          await reader.cancel();
-          throw new EngineError(reason, 'The model is longer than expected.');
-        }
+        entry.received += value.byteLength;
+        if (entry.received > model.bytes) throw new EngineError(reason, 'The model is longer than expected.');
         hash.update(value);
-        await file.write(value);
-        onBytes?.(received);
+        await writeWhole(file, value);
+        for (const listener of entry.listeners) listener(entry.received);
       }
+    } catch (error) {
+      reader.cancel().catch(() => {});
+      throw error;
     } finally {
       await file.close();
     }
-    if (received !== model.bytes) throw new EngineError(reason, 'The model is shorter than expected.');
+    if (entry.received !== model.bytes) throw new EngineError(reason, 'The model is shorter than expected.');
     if (hash.digest('hex') !== model.sha256) throw new EngineError(reason, 'The model has the wrong fingerprint.');
+    // The file as it is on disk decides, whatever happened between receiving and writing.
+    if ((await hashOfFile(part)) !== model.sha256)
+      throw new EngineError(reason, 'The model on disk is not the one received.');
     await rename(part, path);
   } catch (error) {
-    await rm(part, { force: true });
+    await rm(part, { force: true }).catch(() => {});
     if (signal?.aborted) throw signal.reason;
     if (error instanceof EngineError) throw error;
     throw new EngineError(reason, error instanceof Error ? error.message : undefined);
   }
+}
+
+/** Waits for a shared download, ending at once with the reason of the signal of this caller if it aborts. */
+function waitFor<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 /** The path of the model on disk, downloading it first if needed. Rejects with EngineError(reason). */
@@ -80,17 +109,40 @@ export async function modelPath(
   signal?.throwIfAborted();
   const path = join(dir, `${model.sha256}.onnx`);
   const existing = running.get(path);
-  if (existing) return existing;
-  const work = (async () => {
-    await mkdir(dir, { recursive: true });
-    if ((await hashOfFile(path)) === model.sha256) return path;
-    await rm(path, { force: true });
-    await download(model, path, reason, onBytes, signal, fetcher);
+  if (existing) {
+    if (onBytes) {
+      existing.listeners.add(onBytes);
+      if (existing.received > 0) onBytes(existing.received);
+    }
+    try {
+      return await waitFor(existing.promise, signal);
+    } catch (error) {
+      // The download stopped only because the first caller aborted: this caller starts it again.
+      if (existing.signal?.aborted && error === existing.signal.reason && !signal?.aborted) {
+        return modelPath(model, dir, reason, onBytes, signal, fetcher);
+      }
+      throw error;
+    } finally {
+      existing.listeners.delete(onBytes as never);
+    }
+  }
+  const entry: Running = { promise: undefined as never, signal, received: 0, listeners: new Set() };
+  if (onBytes) entry.listeners.add(onBytes);
+  entry.promise = (async () => {
+    try {
+      await mkdir(dir, { recursive: true });
+      if ((await hashOfFile(path)) === model.sha256) return path;
+      await rm(path, { force: true, recursive: true });
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason;
+      throw new EngineError(reason, error instanceof Error ? error.message : undefined);
+    }
+    await download(model, path, reason, entry, signal, fetcher);
     return path;
   })();
-  running.set(path, work);
+  running.set(path, entry);
   try {
-    return await work;
+    return await entry.promise;
   } finally {
     running.delete(path);
   }

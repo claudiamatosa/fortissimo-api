@@ -3,6 +3,29 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** How the next file written behaves: normally, or by losing the last byte of each chunk while reporting all written. */
+const disk = vi.hoisted(() => ({ mode: 'normal' as 'normal' | 'short' | 'lose' }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...real,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const handle = await real.open(...args);
+      const write = handle.write.bind(handle) as (...a: unknown[]) => Promise<{ bytesWritten: number }>;
+      handle.write = (async (buffer: Uint8Array, offset: number, length: number, position?: number | null) => {
+        if (disk.mode === 'short') return write(buffer, offset, Math.min(length, 7), position);
+        if (disk.mode === 'lose') {
+          await write(buffer, offset, length - 1, position);
+          return { bytesWritten: length, buffer };
+        }
+        return write(buffer, offset, length, position);
+      }) as typeof handle.write;
+      return handle;
+    },
+  };
+});
+
 import { type Model, modelPath } from './models.ts';
 
 const content = Buffer.from('pretend this is a model'.repeat(100));
@@ -29,7 +52,10 @@ beforeEach(async () => {
   await mkdir('.tmp', { recursive: true });
   dir = await mkdtemp(join('.tmp', 'models-'));
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(async () => {
+  disk.mode = 'normal';
+  await rm(dir, { recursive: true, force: true });
+});
 
 async function reasonOf(promise: Promise<unknown>): Promise<unknown> {
   return promise.then(
@@ -159,5 +185,126 @@ describe('modelPath', () => {
     const why = new Error('early');
     await expect(modelPath(model, dir, 'download', undefined, AbortSignal.abort(why), fetcher)).rejects.toBe(why);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('writes whole chunks even when the disk accepts only a few bytes at a time', async () => {
+    disk.mode = 'short';
+    const path = await modelPath(model, dir, 'download', undefined, undefined, async () => respond(content));
+    expect(await readFile(path)).toEqual(content);
+  });
+
+  it('refuses a file that differs on disk from what was received, and leaves nothing', async () => {
+    disk.mode = 'lose';
+    expect(await reasonOf(modelPath(model, dir, 'download', undefined, undefined, async () => respond(content)))).toBe(
+      'download',
+    );
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('wraps a folder that cannot be made in the reason', async () => {
+    await writeFile(join(dir, 'file'), 'x');
+    expect(await reasonOf(modelPath(model, join(dir, 'file', 'inner'), 'download'))).toBe('download');
+  });
+
+  it('wraps a model path that cannot be read in the reason', async () => {
+    await mkdir(join(dir, `${model.sha256}.onnx`));
+    const fetcher = vi.fn(async () => respond(content));
+    expect(await reasonOf(modelPath(model, dir, 'reading-download', undefined, undefined, fetcher))).toBe(
+      'reading-download',
+    );
+  });
+
+  it('does not keep a failure: the next call downloads again', async () => {
+    const bad = vi.fn(async () => respond(content, 500, { status: 500 }));
+    expect(await reasonOf(modelPath(model, dir, 'download', undefined, undefined, bad))).toBe('download');
+    const good = vi.fn(async () => respond(content));
+    await modelPath(model, dir, 'download', undefined, undefined, good);
+    expect(good).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a shared download', () => {
+    /** A body that waits until `release` is called, so that two calls overlap. */
+    function gated() {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const fetcher = vi.fn(async (_url: unknown, init?: RequestInit) => {
+        const stream = new ReadableStream<Uint8Array>({
+          async pull(c) {
+            await gate;
+            if (init?.signal?.aborted) return c.error(init.signal.reason);
+            c.enqueue(new Uint8Array(content));
+            c.close();
+          },
+        });
+        return new Response(stream);
+      });
+      return { fetcher: fetcher as unknown as typeof fetch, release, calls: fetcher };
+    }
+
+    it('lets a second caller stop waiting with the reason of its own signal', async () => {
+      const { fetcher, release } = gated();
+      const first = modelPath(model, dir, 'download', undefined, undefined, fetcher);
+      const own = new AbortController();
+      const why = new Error('own');
+      const second = modelPath(model, dir, 'download', undefined, own.signal, fetcher);
+      own.abort(why);
+      await expect(second).rejects.toBe(why);
+      release();
+      expect(await first).toBe(join(dir, `${model.sha256}.onnx`));
+    });
+
+    it('does not reject a second caller with the abort of the first, and downloads again', async () => {
+      const { fetcher, release, calls } = gated();
+      const firstAbort = new AbortController();
+      const why = new Error('first');
+      const first = modelPath(model, dir, 'download', undefined, firstAbort.signal, fetcher);
+      const second = modelPath(model, dir, 'download', undefined, undefined, fetcher);
+      firstAbort.abort(why);
+      release();
+      await expect(first).rejects.toBe(why);
+      expect(await second).toBe(join(dir, `${model.sha256}.onnx`));
+      expect(calls).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports the progress of the shared download to a second caller', async () => {
+      const { fetcher, release } = gated();
+      const seen: number[] = [];
+      const first = modelPath(model, dir, 'download', undefined, undefined, fetcher);
+      const second = modelPath(model, dir, 'download', (n) => seen.push(n), undefined, fetcher);
+      release();
+      await Promise.all([first, second]);
+      expect(seen.at(-1)).toBe(model.bytes);
+    });
+  });
+
+  it('cancels the reader when onBytes throws', async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        c.enqueue(new Uint8Array(10));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const boom = new Error('boom');
+    expect(
+      await reasonOf(
+        modelPath(
+          model,
+          dir,
+          'download',
+          () => {
+            throw boom;
+          },
+          undefined,
+          async () => new Response(stream),
+        ),
+      ),
+    ).toBe('download');
+    expect(cancelled).toBe(true);
+    expect(await readdir(dir)).toEqual([]);
   });
 });

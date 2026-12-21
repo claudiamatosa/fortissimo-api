@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { MAX_SECONDS } from '@claudiamatosa/fortissimo-core/audio/limits';
 import { SAMPLE_RATE, type Stereo } from '@claudiamatosa/fortissimo-core/audio/types';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
+import { track } from './programs.ts';
 
 /** Both programs together may run this long before the one running is ended. */
 const TIME_LIMIT_MS = 120_000;
@@ -95,7 +96,7 @@ function probe(path: string, signal: AbortSignal, timeLeft: TimeLeft): Promise<n
     'stream=index:format=format_name,duration',
   ];
   return new Promise((resolve, reject) => {
-    execFile(
+    const program = execFile(
       ffprobe(),
       [...args, '-of', 'json'],
       { timeout: Math.max(1, timeLeft()), killSignal: 'SIGKILL', signal, maxBuffer: 1 << 20 },
@@ -116,6 +117,7 @@ function probe(path: string, signal: AbortSignal, timeLeft: TimeLeft): Promise<n
         resolve(knownDuration(read.format?.duration));
       },
     );
+    track(program);
   });
 }
 
@@ -151,6 +153,7 @@ function stream(path: string, frames: number, signal: AbortSignal, timeLeft: Tim
     ],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
+  track(child);
   let count = 0;
   /** The bytes of a frame that is split between two chunks. */
   const rest = Buffer.alloc(FRAME_BYTES);

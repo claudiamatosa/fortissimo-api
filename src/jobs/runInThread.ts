@@ -7,6 +7,7 @@ import {
   type Step,
 } from '@claudiamatosa/fortissimo-core/engine/types';
 import type { BeatGrid, Movement, SungNote } from '@claudiamatosa/fortissimo-core/score/types';
+import { endPrograms, newProgramList, type ProgramList } from '../engines/programs.ts';
 import { switchOffTelemetry } from '../engines/telemetry.ts';
 import type { EngineUpdate } from '../engines/types.ts';
 import type { Run } from './queue.ts';
@@ -17,7 +18,12 @@ export interface WorkerData {
   engine: 'real' | 'stand-in';
   modelsDir: string;
   input: JobInput;
+  /** The list in shared memory where the thread writes the process IDs of the programs it starts. */
+  programs: ProgramList;
 }
+
+/** What the thread is sent: a cancel, which aborts the signal that the engines follow. */
+export type ToWorker = { type: 'cancel' };
 
 /** What the thread sends. An error crosses as the reason of it, because a class does not cross a thread. */
 export type FromWorker =
@@ -85,26 +91,48 @@ function readResult(value: unknown, input: JobInput): JobResult | undefined {
   return { kind: 'recording', notes: notes as SungNote[], beats: grid, backing };
 }
 
-/** Runs each job in a separate thread, and ends the thread with the job, which is what frees the models. */
+/** How long a thread that is asked to stop has to end the programs it started before it is ended from outside. */
+const STOP_MS = 500;
+
+/**
+ * Runs each job in a separate thread, and ends the thread with the job, which is what frees the models.
+ *
+ * A program that the thread started, such as ffmpeg, does not end with the thread. On an abort, the thread is first
+ * asked to stop, so that the engines end the programs and wait for them; after `STOP_MS` it is ended either way. Once
+ * the thread has ended, whatever way it ended (a result, an error, a crash, an abort), every program that is still in
+ * the shared list of the job is ended from here.
+ */
 export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run {
   // Only this thread can switch the telemetry of the models off for the threads it starts.
   if (engine === 'real') switchOffTelemetry();
   return (input, onUpdate, signal) =>
     new Promise<JobResult>((resolve, reject) => {
       if (signal.aborted) return reject(signal.reason);
-      const data: WorkerData = { engine, modelsDir, input };
+      const programs = newProgramList();
+      const data: WorkerData = { engine, modelsDir, input, programs };
       const worker = new Worker(workerFile(), { workerData: data });
       let ended = false;
+      let stopTimer: NodeJS.Timeout | undefined;
 
       const finish = (settle: () => void) => {
         if (ended) return;
         ended = true;
+        clearTimeout(stopTimer);
         signal.removeEventListener('abort', onAbort);
+        // A job that was aborted ends with the reason of the abort, whatever the thread sent last.
+        const outcome = signal.aborted ? () => reject(signal.reason) : settle;
         // The job ends once the thread has, so that two sets of models are never in memory together.
-        worker.terminate().then(settle, settle);
+        const after = () => {
+          endPrograms(programs);
+          outcome();
+        };
+        worker.terminate().then(after, after);
       };
       const fail = (reason: FailureReason) => finish(() => reject(new EngineError(reason)));
-      const onAbort = () => finish(() => reject(signal.reason));
+      const onAbort = () => {
+        worker.postMessage({ type: 'cancel' } satisfies ToWorker);
+        stopTimer = setTimeout(() => finish(() => {}), STOP_MS);
+      };
       signal.addEventListener('abort', onAbort, { once: true });
 
       worker.on('message', (message: unknown) => {

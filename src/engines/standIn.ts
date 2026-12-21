@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { isMainThread } from 'node:worker_threads';
 import { encodeWav } from '@claudiamatosa/fortissimo-core/audio/wav';
 import { EngineError, type FailureReason, SHEET_STEPS, STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
@@ -6,6 +7,7 @@ import { makeScore } from '@claudiamatosa/fortissimo-core/score/score';
 import type { BeatGrid, SungNote } from '@claudiamatosa/fortissimo-core/score/types';
 import type { StoredFile } from '../files/fileStore.ts';
 import type { RecordingResult, SheetResult } from '../jobs/types.ts';
+import { track } from './programs.ts';
 import type { Engines } from './types.ts';
 
 const REASONS: FailureReason[] = [
@@ -35,7 +37,36 @@ const NOTES: SungNote[] = Array.from({ length: 16 }, (_, i) => ({
   midi: 64 + [0, 2, 4, 5, 7, 5, 4, 2][i % 8],
 }));
 
-/** What the name of a file makes a stand-in do: `fail-<reason>` rejects, `crash` exits a thread, `slow` waits. */
+/**
+ * Starts a program that runs until it is ended, as ffmpeg does on a file that never ends, and waits like `slow`. The
+ * program is ended when the signal aborts, as decode.ts does. `child-crash` then exits the thread, and `child-busy`
+ * keeps the thread busy, so that the program is ended from outside.
+ */
+function withProgram(name: string, signal: AbortSignal): Promise<void> {
+  const program = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  track(program);
+  // Outside a worker thread there is nothing to end but the whole process, so these two only wait.
+  if (name.startsWith('child-crash') && !isMainThread) process.exit(1);
+  if (name.startsWith('child-busy') && !isMainThread) {
+    // A loop that never ends, as a model can be inside native code: no message reaches the thread.
+    while (Date.now() > 0) {}
+  }
+  return new Promise((_, reject) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        program.kill('SIGKILL');
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
+
+/**
+ * What the name of a file makes a stand-in do: `fail-<reason>` rejects, `crash` exits a thread, `slow` waits, and
+ * `child` starts a program (see `withProgram`).
+ */
 function react(name: string, signal: AbortSignal): Promise<void> | undefined {
   signal.throwIfAborted();
   const reason = name.startsWith('fail-') ? REASONS.find((r) => name.slice(5).startsWith(r)) : undefined;
@@ -47,6 +78,7 @@ function react(name: string, signal: AbortSignal): Promise<void> | undefined {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
   }
+  if (name.startsWith('child')) return withProgram(name, signal);
   return undefined;
 }
 

@@ -115,7 +115,7 @@ Jobs run one at a time. A job that is sent while another runs waits in line with
 
   Set the request body limit of the proxy to at least 200 MB, or uploads end with an error of the proxy before they reach the server.
 - The container runs as the user `node` (uid 1000), the file system is read only except the volumes and `/tmp`, all capabilities are dropped and the container can't gain privileges.
-- A file that is uploaded is never trusted. ffmpeg runs without a shell and reads only files of known sound formats.
+- A file that is uploaded is never trusted. ffmpeg runs without a shell and reads only files of known sound formats. When a job ends, also by a cancel, by a crash of the thread of the job or by a stop of the server, every program that the job started, such as ffmpeg, is ended.
 
 ## What the server contacts
 

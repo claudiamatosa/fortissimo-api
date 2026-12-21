@@ -1,7 +1,12 @@
+import { execFileSync } from 'node:child_process';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { EngineError } from '@claudiamatosa/fortissimo-core/engine/types';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineUpdate } from '../engines/types.ts';
 import type { FileStore, StoredFile } from '../files/fileStore.ts';
+import { runningPrograms, until } from '../test/programs.ts';
+import { tempDir } from '../test/tempDir.ts';
 import { createQueue } from './queue.ts';
 import { runInThread } from './runInThread.ts';
 import type { JobInput } from './types.ts';
@@ -104,6 +109,58 @@ describe('runInThread', () => {
     expect(threads()).toBe(before);
   });
 
+  describe('the programs that a job starts', () => {
+    afterEach(() => {
+      // A test that fails leaves nothing running for the next one.
+      for (const pid of runningPrograms()) process.kill(pid, 'SIGKILL');
+    });
+
+    it('are ended when the job is cancelled', async () => {
+      const controller = new AbortController();
+      const pending = run(recording('child.mp3'), ignore, controller.signal).catch((e: unknown) => e);
+      await until(() => runningPrograms().length === 1);
+      controller.abort(new Error('cancelled'));
+      expect(await pending).toMatchObject({ message: 'cancelled' });
+      expect(runningPrograms()).toEqual([]);
+    });
+
+    it('are ended when the thread of the job crashes', async () => {
+      const before = threads();
+      const error = await run(recording('child-crash.mp3'), ignore, never).catch((e: unknown) => e);
+      expect(error).toMatchObject({ reason: 'failed' });
+      expect(runningPrograms()).toEqual([]);
+      expect(threads()).toBe(before);
+    });
+
+    it('are ended when the thread of the job is too busy to stop them itself', async () => {
+      const controller = new AbortController();
+      const pending = run(recording('child-busy.mp3'), ignore, controller.signal).catch((e: unknown) => e);
+      await until(() => runningPrograms().length === 1);
+      controller.abort(new Error('cancelled'));
+      expect(await pending).toMatchObject({ message: 'cancelled' });
+      expect(runningPrograms()).toEqual([]);
+    });
+
+    it('ffprobe of the real engine is ended when the job is cancelled while ffprobe waits for the file', async () => {
+      // ffprobe waits for ever to open a named pipe that nothing writes to.
+      const dir = await tempDir('programs-');
+      const pipe = join(dir, 'pipe.mp3');
+      execFileSync('mkfifo', [pipe]);
+      const real = runInThread('real', '/nowhere');
+      const controller = new AbortController();
+      const input: JobInput = { kind: 'recording', file: { id: 'pipe', name: 'pipe.mp3', bytes: 1, path: pipe } };
+      try {
+        const pending = real(input, ignore, controller.signal).catch((e: unknown) => e);
+        await until(() => runningPrograms().length === 1, 10_000);
+        controller.abort(new Error('cancelled'));
+        expect(await pending).toMatchObject({ message: 'cancelled' });
+        expect(runningPrograms()).toEqual([]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe('in a queue', () => {
     const fakeFiles = () => {
       const removed: string[] = [];
@@ -121,11 +178,6 @@ describe('runInThread', () => {
         },
       } satisfies FileStore;
       return { files, removed };
-    };
-    const until = async (done: () => boolean) => {
-      const limit = Date.now() + 5000;
-      while (!done() && Date.now() < limit) await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(done()).toBe(true);
     };
 
     it('fails a job whose thread dies, and goes on with the next job', async () => {
@@ -162,6 +214,19 @@ describe('runInThread', () => {
       expect(queue.get(slow.id)?.state).toBe('CANCELLED');
       expect(threads()).toBe(before);
       await queue.close();
+    });
+
+    it('ends the programs of the job that runs when it is closed, as on a shutdown of the server', async () => {
+      const { files } = fakeFiles();
+      const queue = createQueue({ run, files, maxQueue: 3, keepMinutes: 10 });
+      queue.add(recording('child.mp3'));
+      try {
+        await until(() => runningPrograms().length === 1);
+        await queue.close();
+        expect(runningPrograms()).toEqual([]);
+      } finally {
+        for (const pid of runningPrograms()) process.kill(pid, 'SIGKILL');
+      }
     });
 
     it('leaves no thread behind when it is closed while a job runs', async () => {

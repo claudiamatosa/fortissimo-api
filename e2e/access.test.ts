@@ -1,0 +1,214 @@
+import { readdir } from 'node:fs/promises';
+import { request } from 'node:http';
+import { createClient } from 'graphql-ws';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { closeServers, graphql, startServer, upload } from './server.ts';
+
+afterEach(closeServers);
+
+const KEY = 'a-long-secret-key';
+const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
+const LIMITS = '{ limits { seconds } }';
+
+/** Subscribes over the socket and resolves when it completes, or rejects when the server closes it. */
+function subscribe(url: string, authorization?: string): Promise<void> {
+  const client = createClient({
+    url: `${url.replace('http', 'ws')}/graphql`,
+    webSocketImpl: WebSocket,
+    retryAttempts: 0,
+    connectionParams: authorization === undefined ? {} : { authorization },
+  });
+  return new Promise<void>((resolve, reject) => {
+    client.subscribe(
+      { query: 'subscription { jobUpdated(id: "nothing") { id } }' },
+      { next: () => {}, error: reject, complete: resolve },
+    );
+  }).finally(() => client.dispose());
+}
+
+function send(url: string, method: string, path: string, headers: Record<string, string>) {
+  const { hostname, port } = new URL(url);
+  return new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((resolve, reject) => {
+    request({ hostname, port, path, method, headers }, (response) => {
+      let body = '';
+      response.on('data', (chunk) => {
+        body += chunk;
+      });
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body }));
+    })
+      .on('error', reject)
+      .end();
+  });
+}
+
+describe('with an API key', () => {
+  it.each([
+    ['no key', undefined],
+    ['a wrong key', 'a-wrong-secret-key'],
+    ['a key of another length', 'x'],
+    ['an empty key', ''],
+  ])('POST /files refuses %s', async (_name, key) => {
+    const { url, dataDir } = await startServer({ apiKey: KEY });
+
+    const response = await upload(url, 'song.mp3', 'sound', key === undefined ? {} : bearer(key));
+
+    expect(response.status).toBe(401);
+    expect(await readdir(`${dataDir}/files`)).toEqual([]);
+  });
+
+  it('POST /files works with the key', async () => {
+    const { url } = await startServer({ apiKey: KEY });
+
+    expect((await upload(url, 'song.mp3', 'sound', bearer(KEY))).status).toBe(201);
+  });
+
+  it('refuses a key that is not a Bearer token', async () => {
+    const { url } = await startServer({ apiKey: KEY });
+
+    const response = await upload(url, 'song.mp3', 'sound', { authorization: KEY });
+
+    expect(response.status).toBe(401);
+  });
+
+  it('GET /files/:id refuses without the key and answers 404 with it', async () => {
+    const { url } = await startServer({ apiKey: KEY });
+
+    expect((await fetch(`${url}/files/abc`)).status).toBe(401);
+    expect((await fetch(`${url}/files/abc`, { headers: bearer(KEY) })).status).toBe(404);
+  });
+
+  it('POST /graphql refuses without the key and works with it', async () => {
+    const { url } = await startServer({ apiKey: KEY });
+
+    const refused = await fetch(`${url}/graphql`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: LIMITS }),
+    });
+    expect(refused.status).toBe(401);
+    expect(await refused.text()).not.toContain('600');
+    expect(await graphql(url, LIMITS, {}, bearer(KEY))).toEqual({ data: { limits: { seconds: 600 } } });
+  });
+
+  it('GET /graphql refuses without the key', async () => {
+    const { url } = await startServer({ apiKey: KEY });
+
+    const response = await fetch(`${url}/graphql?query=${encodeURIComponent(LIMITS)}`, {
+      headers: { 'apollo-require-preflight': 'true' },
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  it('the socket refuses without the key and works with it', async () => {
+    const { url } = await startServer({ apiKey: KEY });
+
+    await expect(subscribe(url)).rejects.toBeDefined();
+    await expect(subscribe(url, 'Bearer a-wrong-secret-key')).rejects.toBeDefined();
+    await expect(subscribe(url, `Bearer ${KEY}`)).resolves.toBeUndefined();
+  });
+});
+
+describe('without an API key', () => {
+  it('every route is open', async () => {
+    const { url } = await startServer();
+
+    expect((await upload(url, 'song.mp3')).status).toBe(201);
+    expect(await graphql(url, LIMITS)).toEqual({ data: { limits: { seconds: 600 } } });
+    await expect(subscribe(url)).resolves.toBeUndefined();
+  });
+});
+
+describe('ALLOWED_ORIGINS', () => {
+  it('gives the CORS header to a listed origin and not to another', async () => {
+    const { url } = await startServer({ allowedOrigins: ['https://app.example'] });
+
+    const listed = await send(url, 'POST', '/graphql', { origin: 'https://app.example' });
+    const other = await send(url, 'POST', '/graphql', { origin: 'https://evil.example' });
+
+    expect(listed.headers['access-control-allow-origin']).toBe('https://app.example');
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('answers a preflight request of a listed origin without the key', async () => {
+    const { url } = await startServer({ allowedOrigins: ['https://app.example'], apiKey: KEY });
+    const headers = {
+      origin: 'https://app.example',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type',
+    };
+
+    const listed = await send(url, 'OPTIONS', '/graphql', headers);
+    const other = await send(url, 'OPTIONS', '/graphql', { ...headers, origin: 'https://evil.example' });
+
+    expect(listed.status).toBe(204);
+    expect(listed.headers['access-control-allow-origin']).toBe('https://app.example');
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('gives no origin the header when none is listed', async () => {
+    const { url } = await startServer();
+
+    const response = await send(url, 'POST', '/graphql', { origin: 'https://app.example' });
+
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
+describe('the sandbox', () => {
+  const html = { accept: 'text/html' };
+
+  it('is the landing page of GET /graphql when it is on', async () => {
+    const { url } = await startServer({ sandbox: true });
+
+    const response = await fetch(`${url}/graphql`, { headers: html });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('Apollo Sandbox');
+  });
+
+  it('is off in production', async () => {
+    const { url } = await startServer({ sandbox: false });
+
+    const response = await fetch(`${url}/graphql`, { headers: html });
+
+    expect(await response.text()).not.toContain('Apollo Sandbox');
+  });
+});
+
+describe('errors', () => {
+  const broken = '{ job(id: "x") { nothing } }';
+
+  it('carry a stack trace when the sandbox is on, which makes the next test mean something', async () => {
+    const { url } = await startServer({ sandbox: true });
+
+    const result = await graphql(url, 'mutation { cancelJob(id: "x") { id } }');
+
+    expect(result.errors?.[0].extensions?.stacktrace).toBeDefined();
+  });
+
+  it('carry no stack trace in production', async () => {
+    const { url } = await startServer({ sandbox: false });
+
+    const wrong = await graphql(url, 'mutation { cancelJob(id: "x") { id } }');
+    const invalid = await graphql(url, broken);
+
+    expect(JSON.stringify(wrong)).not.toMatch(/stacktrace|node_modules|\.ts:\d+/);
+    expect(JSON.stringify(invalid)).not.toMatch(/stacktrace|node_modules|\.ts:\d+/);
+  });
+
+  it('give a body that cannot be read as JSON a short answer without a stack', async () => {
+    const { url } = await startServer({ sandbox: false });
+
+    const response = await fetch(`${url}/graphql`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{ not json',
+    });
+
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.status).toBeLessThan(500);
+    expect(await response.text()).not.toMatch(/node_modules|\.ts:\d+/);
+  });
+});

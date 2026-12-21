@@ -62,6 +62,14 @@ describe('addBytes', () => {
     expect(await readFile(file.path, 'utf8')).toBe('<score/>');
     expect(store.get(file.id)).toEqual(file);
   });
+
+  it('marks the file as made by the server, which an upload is not', async () => {
+    const made = await store.addBytes('backing.wav', new Uint8Array([1]));
+    const uploaded = await store.add('song.mp3', Readable.from([Buffer.from('x')]), 10);
+
+    expect(made.result).toBe(true);
+    expect(uploaded.result).toBeUndefined();
+  });
 });
 
 describe('get', () => {

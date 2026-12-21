@@ -11,6 +11,8 @@ export interface StoredFile {
   name: string;
   bytes: number;
   path: string;
+  /** True for a file made by the server, such as a backing; an upload has no such mark. */
+  result?: true;
 }
 
 export interface FileStore {
@@ -38,8 +40,8 @@ export async function openFileStore(dir: string): Promise<FileStore> {
 
   const issued = new Map<string, StoredFile>();
 
-  const issue = (name: string, bytes: number, id: string): StoredFile => {
-    const file = { id, name, bytes, path: join(folder, id) };
+  const issue = (name: string, bytes: number, id: string, result?: true): StoredFile => {
+    const file: StoredFile = { id, name, bytes, path: join(folder, id), ...(result && { result }) };
     issued.set(id, file);
     return file;
   };
@@ -68,7 +70,7 @@ export async function openFileStore(dir: string): Promise<FileStore> {
     async addBytes(name, content) {
       const id = randomUUID();
       await writeFile(join(folder, id), content);
-      return issue(name, content.length, id);
+      return issue(name, content.length, id, true);
     },
 
     get: (id) => issued.get(id),

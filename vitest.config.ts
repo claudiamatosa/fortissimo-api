@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  test: { environment: 'node' },
+  // A job runs in a thread of its own, which takes a moment to start.
+  test: { environment: 'node', testTimeout: 30_000, hookTimeout: 30_000 },
 });

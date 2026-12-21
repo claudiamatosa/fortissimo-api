@@ -1,0 +1,91 @@
+import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import busboy from 'busboy';
+import { Router } from 'express';
+import { type FileStore, TooLarge } from './fileStore.ts';
+
+/** Routes for uploads and for the files that jobs made. */
+export function fileRoutes(files: FileStore, fileBytes: number): Router {
+  const router = Router();
+
+  router.post('/files', (req, res) => {
+    if (!req.is('multipart/form-data')) {
+      res.status(400).json({ error: 'Send the file as multipart/form-data, in a field named "file".' });
+      return;
+    }
+    let parser: busboy.Busboy;
+    try {
+      // One byte more than the limit, so that a file of exactly the limit is not cut short and a larger one is seen.
+      parser = busboy({
+        headers: req.headers,
+        defParamCharset: 'utf8',
+        limits: { fileSize: fileBytes + 1, fields: 10, parts: 20 },
+      });
+    } catch {
+      res.status(400).json({ error: 'The request is not a valid form.' });
+      return;
+    }
+
+    let stored: ReturnType<FileStore['add']> | undefined;
+    const answer = (status: number, body: object) => {
+      if (res.headersSent) return;
+      res.status(status).set('Connection', 'close').json(body);
+    };
+    // The rest of the body is not read once the answer is a failure.
+    const refuse = (error: unknown) => {
+      req.unpipe(parser);
+      if (error instanceof TooLarge) answer(413, { error: error.message });
+      else answer(400, { error: 'The file could not be read.' });
+    };
+
+    parser.on('file', (field, stream, info) => {
+      if (field !== 'file' || stored) {
+        stream.resume();
+        return;
+      }
+      // The name is kept as text and never used as a path: the file is stored under a generated ID.
+      stored = files.add(info.filename ?? 'file', stream, fileBytes);
+      stored.catch(refuse);
+    });
+
+    parser.on('error', () => answer(400, { error: 'The request is not a valid form.' }));
+
+    parser.on('close', async () => {
+      if (!stored) return answer(400, { error: 'The form has no field named "file".' });
+      try {
+        const { id, name, bytes } = await stored;
+        answer(201, { id, name, bytes });
+      } catch {
+        // Already answered by `refuse`.
+      }
+    });
+
+    // A request that ends before the form does leaves no file: the parser ends its file stream with an error.
+    req.on('close', () => {
+      if (!req.complete) parser.destroy();
+    });
+    req.pipe(parser);
+  });
+
+  router.get('/files/:id', async (req, res) => {
+    const file = files.get(req.params.id);
+    // Only what a job made is served. An upload is answered like an ID that does not exist.
+    if (!file?.result) {
+      res.status(404).json({ error: 'There is no such file.' });
+      return;
+    }
+    res.set({ 'Content-Type': 'audio/wav', 'Content-Length': String(file.bytes), 'X-Content-Type-Options': 'nosniff' });
+    try {
+      await pipeline(createReadStream(file.path), res);
+    } catch {
+      if (res.headersSent) {
+        res.destroy();
+      } else {
+        res.removeHeader('Content-Length');
+        res.status(404).json({ error: 'There is no such file.' });
+      }
+    }
+  });
+
+  return router;
+}

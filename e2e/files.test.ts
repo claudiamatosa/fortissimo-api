@@ -1,0 +1,170 @@
+import { readdir } from 'node:fs/promises';
+import { request } from 'node:http';
+import { connect } from 'node:net';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { closeServers, startServer, upload } from './server.ts';
+
+afterEach(closeServers);
+
+/** A GET with the path exactly as given, which `fetch` would tidy up (`..` is removed from a URL). */
+function rawGet(url: string, path: string): Promise<{ status: number; body: string }> {
+  const { hostname, port } = new URL(url);
+  return new Promise((resolve, reject) => {
+    request({ hostname, port, path, method: 'GET' }, (response) => {
+      let body = '';
+      response.on('data', (chunk) => {
+        body += chunk;
+      });
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+    })
+      .on('error', reject)
+      .end();
+  });
+}
+
+const filesOnDisk = (dataDir: string) => readdir(join(dataDir, 'files'));
+
+describe('POST /files', () => {
+  it('stores an upload and answers 201 with the ID, the name and the size', async () => {
+    const { url, dataDir } = await startServer();
+
+    const response = await upload(url, 'song.mp3', 'twelve bytes');
+
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { id: string; name: string; bytes: number };
+    expect(body).toEqual({ id: expect.any(String), name: 'song.mp3', bytes: 12 });
+    expect(await filesOnDisk(dataDir)).toEqual([body.id]);
+  });
+
+  it('keeps a name with a path only as text, and stores the file under the ID', async () => {
+    const { url, dataDir } = await startServer();
+
+    const response = await upload(url, '../../evil.mp3');
+
+    const body = (await response.json()) as { id: string; name: string };
+    expect(response.status).toBe(201);
+    expect(await filesOnDisk(dataDir)).toEqual([body.id]);
+    expect(body.name).not.toContain('/');
+  });
+
+  it('answers 400 without a file', async () => {
+    const { url } = await startServer();
+    const form = new FormData();
+    form.set('note', 'no file here');
+
+    const response = await fetch(`${url}/files`, { method: 'POST', body: form });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('answers 400 when the file is in a field with another name', async () => {
+    const { url, dataDir } = await startServer();
+    const form = new FormData();
+    form.set('upload', new Blob(['sound']), 'song.mp3');
+
+    const response = await fetch(`${url}/files`, { method: 'POST', body: form });
+
+    expect(response.status).toBe(400);
+    expect(await filesOnDisk(dataDir)).toEqual([]);
+  });
+
+  it('answers 400 for a content type that is not multipart/form-data', async () => {
+    const { url } = await startServer();
+
+    const response = await fetch(`${url}/files`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('answers 413 over the limit and leaves no file behind', async () => {
+    const { url, dataDir } = await startServer({}, { fileBytes: 10 });
+
+    const response = await upload(url, 'song.mp3', 'x'.repeat(11));
+
+    expect(response.status).toBe(413);
+    expect(await filesOnDisk(dataDir)).toEqual([]);
+  });
+
+  it('accepts a file of exactly the limit', async () => {
+    const { url } = await startServer({}, { fileBytes: 10 });
+
+    const response = await upload(url, 'song.mp3', 'x'.repeat(10));
+
+    expect(response.status).toBe(201);
+  });
+
+  it('takes the first file only', async () => {
+    const { url, dataDir } = await startServer();
+    const form = new FormData();
+    form.append('file', new Blob(['first']), 'one.mp3');
+    form.append('file', new Blob(['second, longer']), 'two.mp3');
+
+    const response = await fetch(`${url}/files`, { method: 'POST', body: form });
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ name: 'one.mp3', bytes: 5 });
+    expect(await filesOnDisk(dataDir)).toHaveLength(1);
+  });
+
+  it('leaves no file behind when the request is cut off', async () => {
+    const { url, dataDir } = await startServer();
+    const { hostname, port } = new URL(url);
+    const boundary = 'cut';
+    const head =
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="song.mp3"\r\n` +
+      'Content-Type: audio/mpeg\r\n\r\nthe first part of the sound';
+    const socket = connect(Number(port), hostname);
+    socket.write(
+      `POST /files HTTP/1.1\r\nHost: ${hostname}\r\nContent-Type: multipart/form-data; boundary=${boundary}\r\n` +
+        `Content-Length: 100000\r\n\r\n${head}`,
+    );
+
+    // Wait until the server has begun to store the file, then drop the connection.
+    for (let tries = 0; (await filesOnDisk(dataDir)).length === 0; tries++) {
+      if (tries > 100) throw new Error('The upload never started.');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    socket.destroy();
+
+    for (let tries = 0; (await filesOnDisk(dataDir)).length > 0; tries++) {
+      if (tries > 100) throw new Error('The file was left on disk.');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await filesOnDisk(dataDir)).toEqual([]);
+  });
+});
+
+describe('GET /files/:id', () => {
+  it.each([
+    ['an unknown ID', '/files/3f1c0f0e-0000-4000-8000-000000000000'],
+    ['a path', '/files/../../etc/passwd'],
+    ['an absolute path', '/files//etc/passwd'],
+    ['an ID with a slash', '/files/abc/def'],
+    ['an encoded path', '/files/..%2F..%2Fetc%2Fpasswd'],
+    ['an encoded absolute path', '/files/%2Fetc%2Fpasswd'],
+    ['an encoded dot path', '/files/%2e%2e%2f%2e%2e%2fetc%2fpasswd'],
+    ['a double encoded path', '/files/..%252F..%252Fetc%252Fpasswd'],
+  ])('answers 404 for %s', async (_name, path) => {
+    const { url } = await startServer();
+
+    const { status, body } = await rawGet(url, path);
+
+    expect(status).toBe(404);
+    expect(body).not.toContain('root:');
+  });
+
+  it('answers 404 for an upload, which is not a result', async () => {
+    const { url } = await startServer();
+    const { id } = (await (await upload(url, 'song.mp3', 'secret sound')).json()) as { id: string };
+
+    const response = await fetch(`${url}/files/${id}`);
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain('secret sound');
+  });
+});

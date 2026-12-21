@@ -26,6 +26,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+        env:
+          # The CUDA libraries of onnxruntime-node are not used, and would be downloaded from outside the lock file.
+          ONNXRUNTIME_NODE_INSTALL: skip
+      # The decoding tests run ffmpeg and ffprobe.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

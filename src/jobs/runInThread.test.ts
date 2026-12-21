@@ -84,11 +84,21 @@ describe('runInThread', () => {
     expect(threads()).toBe(before);
   });
 
-  it('starts the real engines only for the real engine, and a missing one fails the job', async () => {
-    // The files of the real engines are made by later parts of the plan; without them the job fails and nothing else does.
+  it('runs the real recording engine for the real engine, which refuses a file that is not there before any model', async () => {
+    // A stand-in would give a result for any name; the real engine reads the file first and finds none.
     const real = runInThread('real', '/nowhere');
     const before = threads();
     const error = await real(recording('song.mp3'), ignore, never).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(EngineError);
+    expect(error).toMatchObject({ reason: 'unsupported' });
+    expect(threads()).toBe(before);
+  });
+
+  it('fails a sheet job on the real engine as "failed" while there is no sheet engine', async () => {
+    // The sheet engine is made by a later part of the plan; without it the job fails and nothing else does.
+    const real = runInThread('real', '/nowhere');
+    const before = threads();
+    const error = await real(sheet('score.pdf'), ignore, never).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(EngineError);
     expect(error).toMatchObject({ reason: 'failed' });
     expect(threads()).toBe(before);

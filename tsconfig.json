@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "e2e", "vitest.config.ts"]
+  "include": ["src", "e2e", "real", "vitest.config.ts", "vitest.real.config.ts"]
 }

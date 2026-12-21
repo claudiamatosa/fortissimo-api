@@ -19,6 +19,14 @@ npm run typecheck  # TypeScript
 
 `PORT`, `DATA_DIR`, `MODELS_DIR`, `KEEP_MINUTES`, `MAX_QUEUE`, `API_KEY`, `ALLOWED_ORIGINS`, `NODE_ENV` and `ENGINE` set how the server runs, as read in `src/config.ts`.
 
+## What the server contacts
+
+Only the model addresses pinned in `@claudiamatosa/fortissimo-core`, each at one exact version with a fixed SHA-256, and only to download a model that is not yet in `MODELS_DIR`.
+
+onnxruntime-node contains telemetry that sends data to Microsoft. The server switches it off, with `ORT_DISABLE_TELEMETRY=1` in the environment of the process, before the library loads (`src/engines/telemetry.ts` and `src/engines/onnx.ts`).
+
+The install script of onnxruntime-node downloads CUDA libraries that the server does not use, from outside the lock file. CI skips it with `ONNXRUNTIME_NODE_INSTALL=skip`.
+
 ## Documentation
 
 The documentation site is still to be published.

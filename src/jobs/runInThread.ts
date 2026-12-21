@@ -7,6 +7,7 @@ import {
   type Step,
 } from '@claudiamatosa/fortissimo-core/engine/types';
 import type { BeatGrid, Movement, SungNote } from '@claudiamatosa/fortissimo-core/score/types';
+import { switchOffTelemetry } from '../engines/telemetry.ts';
 import type { EngineUpdate } from '../engines/types.ts';
 import type { Run } from './queue.ts';
 import type { JobInput, JobResult } from './types.ts';
@@ -86,6 +87,8 @@ function readResult(value: unknown, input: JobInput): JobResult | undefined {
 
 /** Runs each job in a separate thread, and ends the thread with the job, which is what frees the models. */
 export function runInThread(engine: 'real' | 'stand-in', modelsDir: string): Run {
+  // Only this thread can switch the telemetry of the models off for the threads it starts.
+  if (engine === 'real') switchOffTelemetry();
   return (input, onUpdate, signal) =>
     new Promise<JobResult>((resolve, reject) => {
       if (signal.aborted) return reject(signal.reason);

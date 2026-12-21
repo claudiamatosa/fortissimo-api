@@ -9,13 +9,24 @@ const port = parentPort;
 if (!port) throw new Error('This file runs in a thread.');
 const send = (message: FromWorker, transfer: ArrayBuffer[] = []) => port.postMessage(message, transfer);
 
-/** The real engines are made by later parts, so they are found by a path that is built here, not seen by the compiler. */
+/**
+ * The real engines, loaded only for the real engine, so that a thread of the stand-ins never loads the models. The
+ * sheet engine is made by a later part, so it is found by a path that is built here, not seen by the compiler, and a
+ * sheet job fails until it exists.
+ */
 async function realEngines(modelsDir: string): Promise<Engines> {
-  const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
-  const load = (name: string) => import(new URL(`../engines/${name}.${extension}`, import.meta.url).href);
-  const { recordingEngine } = (await load('recording')) as { recordingEngine(dir: string): Pick<Engines, 'recording'> };
-  const { sheetEngine } = (await load('sheet')) as { sheetEngine(dir: string): Pick<Engines, 'sheet'> };
-  return { ...recordingEngine(modelsDir), ...sheetEngine(modelsDir) };
+  const { recordingEngine } = await import('../engines/recording.ts');
+  const sheet: Engines['sheet'] = async (...args) => {
+    const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
+    let sheetEngine: (dir: string) => Engines['sheet'];
+    try {
+      ({ sheetEngine } = await import(new URL(`../engines/sheet.${extension}`, import.meta.url).href));
+    } catch {
+      throw new EngineError('failed', 'There is no sheet engine yet.');
+    }
+    return sheetEngine(modelsDir)(...args);
+  };
+  return { recording: recordingEngine(modelsDir), sheet };
 }
 
 /** The backing is moved to the other thread, not copied. */

@@ -2,6 +2,8 @@
 
 A GraphQL API for converting sound and sheet music into music notation that can be read digitally.
 
+> **For research purposes only, for now.** Recordings are separated with HTDemucs. The author of that model provides the weights "only for scientific purposes". Until the model is replaced or the terms are settled ([fortissimo issue 52](https://github.com/claudiamatosa/fortissimo/issues/52)), use this server for research only. The code stays under the AGPL-3.0. Details are in [Models and licences](site/guides/models-and-licences.md#htdemucs).
+
 ## Run and test
 
 Use Node 24.18.1 (`.nvmrc`).

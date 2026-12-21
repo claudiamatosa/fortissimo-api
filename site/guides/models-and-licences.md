@@ -2,6 +2,8 @@
 
 The server turns recordings and sheet music into MusicXML with models that other people made. This guide lists the address, the size and the fingerprint of each model, and the licence that applies to each model and to the programs that run it. It is documentation about licences and is not legal advice: the licence texts are the source.
 
+> **For research purposes only, for now.** Recordings are separated with HTDemucs. The author of that model provides the weights "only for scientific purposes". Until the model is replaced or the terms are settled ([fortissimo issue 52](https://github.com/claudiamatosa/fortissimo/issues/52)), use the server for research only. The code stays under the AGPL-3.0. The entry on [HTDemucs](#htdemucs) has the sources.
+
 ## Credits
 
 Under the homr app permission and the licence of the weights, these two lines go in every application that includes homr-web or the weights, for example on an About page. If you build an application that only calls this server, we ask you to show them there as well:

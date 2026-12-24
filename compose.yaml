@@ -26,7 +26,7 @@ services:
       # "stand-in" replaces the models with fixed results, to try the setup. Unset means "real".
       ENGINE: ${ENGINE:-}
     volumes:
-      # The models, 438 MB, downloaded on the first job and kept between runs.
+      # The models, 271 MB, downloaded on the first job and kept between runs.
       - models:/models
       # Uploads and results, on disk. The server empties the folder when it starts. The uploads that wait for a job or are
       # used by a job that has not ended hold at most MAX_WAITING_BYTES together (2 GiB by default), so the folder holds

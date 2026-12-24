@@ -281,7 +281,7 @@ curl http://localhost:4000/graphql -H 'content-type: application/json' -d '{"que
 }
 ```
 
-A recording of two minutes took 141 seconds on the machine where this was measured. The subscription works in the same way as for sheet music.
+A recording of two minutes took 161 to 172 seconds on the machine where this was measured. The subscription works in the same way as for sheet music.
 
 ### 4. Read the result
 

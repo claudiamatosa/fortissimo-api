@@ -2,7 +2,7 @@
 
 The server turns recordings and sheet music into MusicXML with models that other people made. This guide lists the address, the size and the fingerprint of each model, and the licence that applies to each model and to the programs that run it. It is documentation about licences and is not legal advice: the licence texts are the source.
 
-> **For research purposes only, for now.** Recordings are separated with HTDemucs. The author of that model provides the weights "only for scientific purposes". Until the model is replaced or the terms are settled ([fortissimo issue 52](https://github.com/claudiamatosa/fortissimo/issues/52)), use the server for research only. The code stays under the AGPL-3.0. The entry on [HTDemucs](#htdemucs) has the sources.
+> **The model that separates the voice.** Recordings are separated with SCNet small. The author of SCNet states that the weights are under the MIT licence. The model was trained on MUSDB18-HQ, which is offered "for educational purposes only"; whether those terms reach a trained model is not settled ([fortissimo issue 52](https://github.com/claudiamatosa/fortissimo/issues/52)). The code stays under the AGPL-3.0. The entry on [SCNet](#scnet) has the sources.
 
 ## Credits
 
@@ -20,10 +20,10 @@ The server downloads each model once, from an address that names one exact versi
 
 ### Recordings
 
-| Model               | Use                                                                 | Address                                                                                                                 | Size in bytes | SHA-256                                                            |
-| ------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------ |
-| HTDemucs, as ONNX   | Separates the voice from the music, which leaves the backing track. | https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx   | 180,534,758   | `e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077` |
-| Beat This!, as ONNX | Detects the beats and the first beat of each bar.                   | https://huggingface.co/openmirlab/beat-this-onnx/resolve/1677583e5382330c61ea206c5b84a1460f5cbe0a/beat_this_final0.onnx | 83,164,295    | `44405c59fe2448e89bada9b2aba865268f510a4e7643cec91023fdf92497981d` |
+| Model                | Use                                                                 | Address                                                                                                                 | Size in bytes | SHA-256                                                            |
+| -------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------ |
+| SCNet small, as ONNX | Separates the voice from the music, which leaves the backing track. | https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx                   | 12,900,277    | `98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845` |
+| Beat This!, as ONNX  | Detects the beats and the first beat of each bar.                   | https://huggingface.co/openmirlab/beat-this-onnx/resolve/1677583e5382330c61ea206c5b84a1460f5cbe0a/beat_this_final0.onnx | 83,164,295    | `44405c59fe2448e89bada9b2aba865268f510a4e7643cec91023fdf92497981d` |
 
 Basic Pitch detects the notes of the melody. The model of Basic Pitch comes in the npm package `@spotify/basic-pitch` 1.0.1, so it is part of the image and is not downloaded.
 
@@ -42,7 +42,7 @@ The six models of homr, as converted to ONNX and published unchanged at the page
 
 The words above the music of scans and pictures are read by Tesseract.js 7.0.0 with the English data of the package `@tesseract.js-data/eng` 1.0.0 (the file `4.0.0_best_int/eng.traineddata.gz`). Both come in the image and are not downloaded.
 
-The recording models add up to 263,699,053 bytes (264 MB) and the sheet music models to 174,674,928 bytes (175 MB): 438 MB in all.
+The recording models add up to 96,064,572 bytes (96 MB) and the sheet music models to 174,674,928 bytes (175 MB): 271 MB in all.
 
 ## Licences
 
@@ -72,21 +72,23 @@ The training data and the starting weights of homr are under separate terms. Rea
 
 The code and the model of Basic Pitch are licensed under the Apache License 2.0, as given in the package `@spotify/basic-pitch` (`license` in `package.json`, and the file `LICENSE`). In the file `README.md` of the package, the copyright is Spotify AB, 2022.
 
-### HTDemucs
+### SCNet
 
-The file that the server downloads, at the pinned address (`timcsy/demucs-web-onnx`), is a conversion of the HTDemucs weights of Meta to ONNX, made by a third party. The page of the file, https://huggingface.co/timcsy/demucs-web-onnx/tree/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d, has no model card and no licence. No terms for the conversion are given on the page, so the only known terms are those of the original weights.
+SCNet is described in "SCNet: Sparse Compression Network for Music Source Separation" (Tong and others, ICASSP 2024, [arXiv:2401.13276](https://arxiv.org/abs/2401.13276)). The code, at https://github.com/starrytong/SCNet, is licensed under the MIT licence.
 
-The code of Demucs, at https://github.com/facebookresearch/demucs (now archived), is licensed under the MIT licence. In issue 327 of that repository, [License of pre-trained models](https://github.com/facebookresearch/demucs/issues/327), the author of Demucs wrote on 23 May 2022:
+The file that the server downloads, at the pinned address (`audiojs/scnet`), is the SCNet small checkpoint of the author of SCNet, exported to ONNX with most weights stored as int8. The page of the file, https://huggingface.co/audiojs/scnet/tree/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46, gives the licence as MIT, Copyright (c) 2024 starrytong, and names the checkpoint it was made from: `scnet_checkpoint_musdb18.ckpt` of release v.1.0.6 of [Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training), where the list of models names it "SCNet Small (by starrytong)".
 
-> The model weights are not covered by the MIT license, and are provided only for scientific purposes.
+In issue 35 of the repository of SCNet, [the author wrote on 17 July 2026](https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539):
 
-This is the text in the README of the fork by the author of Demucs, https://github.com/adefossez/demucs, as read on 21 December 2026:
+> I confirm that the released SCNet and SCNet-large pretrained weights are distributed under the MIT License, consistent with the source code. You are welcome to redistribute the original checkpoints and format-converted versions, including ONNX exports, as part of your MIT-licensed tool, with appropriate attribution.
 
-> The license of the weights is not clear: MusDB contains some data that were only usable for research purpose. I sadly cannot help granting a license, both coming from Meta custom data, or from the original MusDB data.
+The model was trained on MUSDB18-HQ. The licence on the MUSDB18-HQ page on Zenodo, https://zenodo.org/records/3338373, reads:
 
-If you run the server, you decide for yourself whether your use fits these terms. This model may be replaced in a later version.
+> MUSDBHQ: is provided for educational purposes only and the material contained in them should not be used for any commercial purpose without the express permission of the copyright holders
 
-The program that runs the model, the package `demucs-web` 1.0.2, is licensed under the MIT licence.
+Whether those terms reach a model trained on the data is not settled. If you run the server, you decide for yourself whether your use fits these terms.
+
+The program that runs the model, the package `@audio/neural-separate` 0.7.1, is licensed under the MIT licence, as are the three packages it uses: `@audio/neural-runtime`, `@audio/resample-sinc` and `fourier-transform`.
 
 ### Beat This!
 

@@ -39,7 +39,7 @@ async function beatSession(modelFile: string) {
 const REAL_PARTS: RecordingParts = { decode, modelPath, separate, pitchFrames, beatSession };
 
 /**
- * Makes notes, a beat grid and a backing from a recording: the voice is separated by HTDemucs, the notes are found in
+ * Makes notes, a beat grid and a backing from a recording: the voice is separated by SCNet small, the notes are found in
  * it by Basic Pitch and the beats in the whole recording by Beat This!. `parts` replaces the programs and models.
  */
 export function recordingEngine(modelsDir: string, parts: Partial<RecordingParts> = {}): Engines['recording'] {

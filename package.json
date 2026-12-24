@@ -25,7 +25,8 @@
   "dependencies": {
     "@apollo/server": "6.0.1",
     "@as-integrations/express5": "2.0.0",
-    "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#c02fb0cf1b761d767d4a5071ff804535026c30ee",
+    "@audio/neural-separate": "0.7.1",
+    "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#38328ec2d2e27596116509f3548bd6aa2618f0aa",
     "@claudiamatosa/homr-web": "github:claudiamatosa/homr-web#ff4ab9e3b1d415a702f7ec1aa6c81ac9ef2805ea",
     "@graphql-tools/schema": "11.0.11",
     "@napi-rs/canvas": "1.2.1",
@@ -35,7 +36,6 @@
     "@tesseract.js-data/eng": "1.0.0",
     "busboy": "1.6.0",
     "cors": "2.8.6",
-    "demucs-web": "1.0.2",
     "express": "5.3.0",
     "graphql": "17.1.0",
     "graphql-ws": "6.5.0",

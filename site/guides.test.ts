@@ -234,19 +234,18 @@ describe('models-and-licences.md', () => {
     );
   });
 
-  it('quotes what the authors of Demucs wrote about the licence of the HTDemucs weights, with the sources', () => {
-    const entry = models.slice(models.indexOf('### HTDemucs'), models.indexOf('### Beat This!'));
+  it('quotes what the author of SCNet wrote about the weights, and the licence of the training data, with the sources', () => {
+    const entry = models.slice(models.indexOf('### SCNet'), models.indexOf('### Beat This!'));
 
     expect(entry).toContain(
-      '> The model weights are not covered by the MIT license, and are provided only for scientific purposes.',
+      '> I confirm that the released SCNet and SCNet-large pretrained weights are distributed under the MIT License, consistent with the source code.',
     );
-    expect(entry).toContain('https://github.com/facebookresearch/demucs/issues/327');
-    expect(entry).toContain(
-      '> The license of the weights is not clear: MusDB contains some data that were only usable for research purpose. I sadly cannot help granting a license, both coming from Meta custom data, or from the original MusDB data.',
-    );
-    expect(entry).toContain('https://github.com/adefossez/demucs');
+    expect(entry).toContain('https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539');
+    expect(entry).toContain('> MUSDBHQ: is provided for educational purposes only');
+    expect(entry).toContain('https://zenodo.org/records/3338373');
     expect(entry).not.toMatch(/see the model page/i);
-    expect(read('README.md')).toContain('site/guides/models-and-licences.md#htdemucs');
+    expect(models).not.toMatch(/demucs/i);
+    expect(read('README.md')).toContain('site/guides/models-and-licences.md#scnet');
   });
 
   it('gives the address, the size and the fingerprint of every model', () => {

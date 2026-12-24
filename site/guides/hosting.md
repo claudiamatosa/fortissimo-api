@@ -5,8 +5,8 @@ With this guide you go from nothing to a running server, and then through the se
 ## What you need
 
 - Docker 25 or later, with Docker Compose. Older versions fail to build the image, because the health check uses the flags `--start-period` and `--start-interval`.
-- At least 6 GiB of memory for the container, on a host with at least 8 GiB. A recording of 9 minutes 50 seconds, the longest measured, peaks at 3.52 GiB. See [Memory](#memory).
-- Disk for the models (about 438 MB, once) and for the uploads and results. See [Disk](#disk).
+- At least 6 GiB of memory for the container, on a host with at least 8 GiB. A recording of 9 minutes 50 seconds, the longest measured, peaks at 3.46 GiB. See [Memory](#memory).
+- Disk for the models (about 271 MB, once) and for the uploads and results. See [Disk](#disk).
 - An internet connection for the first job of each kind, which downloads the models. After that the server contacts nothing. See [What the server contacts](#what-the-server-contacts).
 
 ## Start the server with Docker
@@ -38,9 +38,9 @@ If the command ends with `connection refused`, run `docker compose ps` and `dock
 
 The first start downloads nothing. The models are downloaded by the first job of each kind, into the volume `fortissimo-api_models`, and every later start and job uses the copy in the volume:
 
-- Recordings: 264 MB (two models). On the machine where this was measured, the first recording job took about 37 seconds longer.
+- Recordings: 96 MB (two models). On the machine where this was measured, the first recording job took about 20 seconds longer.
 - Sheet music: 175 MB (six models). The first sheet music job took about 31 seconds longer.
-- In all, 438 MB. The job has the step `TOOLS` (recordings) or `READING_TOOLS` (sheet music) while this happens, and `fraction` shows how much is downloaded.
+- In all, 271 MB. The job has the step `TOOLS` (recordings) or `READING_TOOLS` (sheet music) while this happens, and `fraction` shows how much is downloaded.
 
 Each model is checked against a fixed SHA-256 fingerprint before it is used. [Models and licences](models-and-licences.md) lists them. To download the models again, run `docker volume rm fortissimo-api_models` while the container is stopped.
 
@@ -74,20 +74,20 @@ The figures below were measured in the container on Linux (arm64), as `docker st
 
 | Job                                                      | Peak           | After the job                                      |
 | -------------------------------------------------------- | -------------- | -------------------------------------------------- |
-| Recording of two minutes                                 | 2.6 to 2.7 GiB | 151 to 235 MiB, also after three in a row          |
-| Recording of 9 minutes 50 seconds, the longest accepted  | 3.52 GiB       | 299 MiB (after a sheet music job that followed it) |
+| Recording of two minutes                                 | 1.8 to 2.0 GiB | 262 to 416 MiB, also after three in a row          |
+| Recording of 9 minutes 50 seconds, the longest accepted  | 3.46 GiB       | 372 MiB (after a sheet music job that followed it) |
 | Sheet music of two pages, alone                          | 1.2 GiB        | 101 to 369 MiB                                     |
-| Sheet music of two pages, right after the long recording | 1.8 GiB        | 299 MiB                                            |
+| Sheet music of two pages, right after the long recording | 1.5 GiB        | 372 MiB                                            |
 
-`compose.yaml` sets `mem_limit: 6g` and `memswap_limit: 6g`, so that swap on the host does not hide the limit. Only the process counts toward the limit. Compose reads `6g` as 6 GiB, and the longest recording leaves about 2.48 GiB of it. The host needs at least 8 GiB of memory, so that there is room for the system and for Docker beside the container. Do not lower the limit.
+`compose.yaml` sets `mem_limit: 6g` and `memswap_limit: 6g`, so that swap on the host does not hide the limit. Only the process counts toward the limit. Compose reads `6g` as 6 GiB, and the longest recording leaves about 2.54 GiB of it. The host needs at least 8 GiB of memory, so that there is room for the system and for Docker beside the container. Do not lower the limit.
 
 A container that goes over the limit is stopped, and the running job and the waiting jobs are lost. The server starts again (`restart: unless-stopped`), and the people who sent those jobs find them gone: asking for a job that no longer exists returns `null`.
 
-The times were 141 seconds for a recording of two minutes, 750 to 754 seconds for a recording of 9 minutes 50 seconds, and 50 seconds for two pages of sheet music, once the models were in the volume. Expect other times on another computer.
+The times were 161 to 172 seconds for a recording of two minutes, 807 to 847 seconds for a recording of 9 minutes 50 seconds, and 50 seconds for two pages of sheet music, once the models were in the volume. Expect other times on another computer.
 
 ## Disk
 
-- The models take 438 MB in the volume `fortissimo-api_models`.
+- The models take 271 MB in the volume `fortissimo-api_models`.
 - Uploads and results are on disk in the volume `fortissimo-api_data`, and do not count toward the memory limit. An upload that no job takes is deleted after `KEEP_MINUTES`, and so is a finished job with the backing track.
 - The uploads that wait for a job or are used by a job that has not ended hold at most `MAX_WAITING_BYTES` together, 2 GiB by default. An upload that no job takes waits for `KEEP_MINUTES` at the most, and the uploads of a job are deleted when the job ends. The disk holds that much at the most, plus the results. A backing track for the longest recording is about 100 MB. An upload that would pass the limit is refused with `507`.
 - `/tmp` in the container is in memory (64 MB) and was not used in the measurements.

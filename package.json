@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "node --watch src/main.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/graph/schema dist/graph/schema",
     "start": "node dist/main.js",
     "lint": "biome check --error-on-warnings",
     "format": "biome check --write",

@@ -7,7 +7,7 @@ Use Node 24.18.1 (`.nvmrc`). The decoding tests and real conversions need `ffmpe
 ```sh
 npm ci
 npm run dev        # starts the server, restarting on changes
-npm run build      # compiles to dist
+npm run build      # compiles to dist, and copies the schema there
 npm start          # runs the compiled server
 npm test           # unit tests, and the checks of the guides
 npm run e2e        # end to end tests
@@ -24,7 +24,7 @@ The environment variables are read in `src/config.ts`, and [Host it yourself](..
 
 ## Schema
 
-The schema is in `schema`. Start with `schema.graphql`, which has the queries, mutations and subscriptions. The other files have the types that they use.
+The schema is in `src/graph/schema`. Start with `schema.graphql`, which has the queries, mutations and subscriptions. The other files have the types that they use.
 
 After a change, run `npm run codegen`. Add a new file to `SCHEMA_FILES` in `src/graph/schema.ts` too.
 

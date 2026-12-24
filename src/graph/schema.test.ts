@@ -60,7 +60,7 @@ describe('the schema', () => {
   });
 
   it('is read from every file in the schema folder', () => {
-    const files = readdirSync(new URL('../../schema', import.meta.url));
+    const files = readdirSync(new URL('./schema', import.meta.url));
     expect([...SCHEMA_FILES].sort()).toEqual(files.sort());
   });
 });

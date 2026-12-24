@@ -12,6 +12,7 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const guide = (name: string) => read(`site/guides/${name}.md`);
 
 const schema = buildSchema(typeDefs);
+const container = read('docs/container.md');
 const hosting = guide('hosting');
 const first = guide('first-conversion');
 const limits = guide('limits-and-failures');
@@ -71,8 +72,8 @@ describe('hosting.md', () => {
     for (const sentence of sentences) for (const name of notPassed) expect(sentence).not.toContain(name);
   });
 
-  it('gives every figure of the memory table of the README, in GiB', () => {
-    const table = read('README.md')
+  it('gives every figure of the memory table of docs/container.md, in GiB', () => {
+    const table = container
       .split('\n')
       .filter((line) => /^\| (Recording|Sheet music)/.test(line))
       .join('\n');
@@ -86,8 +87,8 @@ describe('hosting.md', () => {
     const compose = read('compose.yaml');
     const limit = /^\s+mem_limit: (\d+)g$/m.exec(compose)?.[1];
     const swap = /^\s+memswap_limit: (\d+)g$/m.exec(compose)?.[1];
-    // The peak of the longest recording, from the memory table of the README.
-    const peak = /^\| Recording of 9 minutes 50 seconds.*?\| (\d+\.\d+) GiB/m.exec(read('README.md'))?.[1];
+    // The peak of the longest recording, from the memory table of docs/container.md.
+    const peak = /^\| Recording of 9 minutes 50 seconds.*?\| (\d+\.\d+) GiB/m.exec(container)?.[1];
 
     expect(limit).toBeDefined();
     expect(swap).toBe(limit);
@@ -95,7 +96,7 @@ describe('hosting.md', () => {
     const room = `${(Number(limit) - Number(peak)).toFixed(2)} GiB`;
     for (const [name, text] of [
       ['hosting.md', hosting],
-      ['README.md', read('README.md')],
+      ['container.md', container],
     ]) {
       expect(text, name).toContain(`\`mem_limit: ${limit}g\``);
       expect(text, name).toContain(`\`memswap_limit: ${limit}g\``);
@@ -107,8 +108,8 @@ describe('hosting.md', () => {
 });
 
 describe('every guide', () => {
-  // The README gives these figures in GiB, as `docker stats` prints them, so a guide must not give them in GB.
-  const figures = [...read('README.md').matchAll(/(\d+(?:\.\d+)?)(?: to (\d+(?:\.\d+)?))? GiB/g)].flatMap((match) =>
+  // docs/container.md gives these figures in GiB, as `docker stats` prints them, so a guide must not give them in GB.
+  const figures = [...container.matchAll(/(\d+(?:\.\d+)?)(?: to (\d+(?:\.\d+)?))? GiB/g)].flatMap((match) =>
     match.slice(1).filter(Boolean),
   );
 
@@ -117,7 +118,7 @@ describe('every guide', () => {
     ['first-conversion', first],
     ['limits-and-failures', limits],
     ['models-and-licences', models],
-  ])('%s gives no figure of the README in GB', (_name, markdown) => {
+  ])('%s gives no figure of docs/container.md in GB', (_name, markdown) => {
     expect(figures.length).toBeGreaterThanOrEqual(5);
     for (const figure of figures) expect(markdown).not.toMatch(new RegExp(`\\b${figure.replace('.', '\\.')} GB\\b`));
   });

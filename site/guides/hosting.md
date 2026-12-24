@@ -98,7 +98,7 @@ If the disk of the host has less room than `MAX_WAITING_BYTES` plus the results,
 
 Jobs run one at a time. A job that is sent while another runs waits in line with the state `QUEUED`, and `position` holds the place of the job in line, where 1 starts next. Up to `MAX_QUEUE` jobs may wait. A job that does not fit is refused with the error `QUEUE_FULL`, and the upload stays, so you can start the job again later. [Limits and failures](limits-and-failures.md) lists every limit.
 
-A job may run for `MAX_JOB_MINUTES`, 120 by default. A job that runs longer, such as one on a file that makes a model hang, ends as `FAILED` with `FAILED`, every program it started is ended, the next job starts, and the log has a line about it. The longest job measured, a recording of 9 minutes 50 seconds, took 12.5 minutes, and 200 pages of sheet music take about 40 to 60 minutes at 12 to 18 seconds a page. On a slower computer, or with long sheet music, set a higher value.
+A job may run for `MAX_JOB_MINUTES`, 120 by default. A job that runs longer, such as one on a file that makes a model hang, ends as `FAILED` with `FAILED`, every program it started is ended, the next job starts, and the log has a line about it. The longest job measured, a recording of 9 minutes 50 seconds, took about 14 minutes, and 200 pages of sheet music take about 40 to 60 minutes at 12 to 18 seconds a page. On a slower computer, or with long sheet music, set a higher value.
 
 ## Keep it safe
 
@@ -137,7 +137,7 @@ npm run build
 PORT=4000 DATA_DIR=./data MODELS_DIR=./models NODE_ENV=production npm start
 ```
 
-`ONNXRUNTIME_NODE_INSTALL=skip` keeps the install script of onnxruntime-node from downloading CUDA libraries that the server does not use. Without Docker there is no memory limit, and the image settings are absent. On Linux, set `MALLOC_MMAP_THRESHOLD_=131072`, as the image does, so that large blocks are given back when a job ends. On macOS, a process that had run several recordings held about 2.2 to 2.3 GiB, and that memory is reused by the next job and not added to. A recording of two minutes peaked at 2.8 to 3.0 GiB on macOS in the real tests of the repository.
+`ONNXRUNTIME_NODE_INSTALL=skip` keeps the install script of onnxruntime-node from downloading CUDA libraries that the server does not use. Without Docker there is no memory limit, and the image settings are absent. On Linux, set `MALLOC_MMAP_THRESHOLD_=131072`, as the image does, so that large blocks are given back when a job ends. On macOS, a process held about 2.5 GiB after a second recording and 1.5 GiB after a third, and that memory is reused by the next job and not added to. A recording of two minutes peaked at 1.7 to 1.9 GiB on macOS in the real tests of the repository.
 
 ## Update
 

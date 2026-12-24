@@ -2,7 +2,7 @@
 
 Turn a recording or a PDF of sheet music into music notation that other programs can open.
 
-fortissimo-api is a GraphQL API that you run on your own computer or server.
+fortissimo-api is an Apollo GraphQL API designed for self-hosting [fortissimo](https://github.com/claudiamatosa/fortissimo).
 
 | You send                              | You get                                                                                  |
 | ------------------------------------- | ---------------------------------------------------------------------------------------- |

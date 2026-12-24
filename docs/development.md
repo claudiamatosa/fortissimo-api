@@ -24,7 +24,7 @@ The environment variables are read in `src/config.ts`, and [Host it yourself](..
 
 ## Schema
 
-The schema is in `src/graph/schema`. Start with `schema.graphql`, which has the queries, mutations and subscriptions. The other files have the types that they use.
+The schema is in `src/schema`. Start with `schema.graphql`, which has the queries, mutations and subscriptions. The other files have the types that they use.
 
 After a change, run `npm run codegen`. Add a new file to `SCHEMA_FILES` in `src/graph/schema.ts` too.
 

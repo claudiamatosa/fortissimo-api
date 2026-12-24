@@ -5,11 +5,11 @@ import type { FailureReason } from '@claudiamatosa/fortissimo-core/engine/types'
 export const SCHEMA_FILES = ['schema.graphql', 'job.graphql', 'score.graphql', 'limits.graphql'] as const;
 
 /**
- * The whole schema as one text. The files are in the `schema` folder beside this file. `npm run build` copies the folder
- * to `dist/graph`, because the compiler copies only TypeScript.
+ * The whole schema as one text. The files are in `src/schema`. `npm run build` copies the folder to `dist/schema`,
+ * because the compiler copies only TypeScript.
  */
 export const typeDefs: string = SCHEMA_FILES.map((file) =>
-  readFileSync(new URL(`./schema/${file}`, import.meta.url), 'utf8'),
+  readFileSync(new URL(`../schema/${file}`, import.meta.url), 'utf8'),
 ).join('\n');
 
 /** The failure reasons of fortissimo-core that can happen on a server, in the order of the `FailureReason` enum. */

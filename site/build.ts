@@ -89,7 +89,7 @@ export function buildSite(out: string): void {
     writeFileSync(join(out, 'guides', `${file}.html`), page(`${title} - fortissimo-api`, '../', 'guide', body, file));
   }
   const reference = `<h1>Reference</h1>
-<p>Generated from the files in the <code>src/graph/schema</code> folder. The server listens at <code>/graphql</code>, and uploads go to <code>POST /files</code> (see <a href="guides/first-conversion.html">Your first conversion</a>).</p>
+<p>Generated from the files in the <code>src/schema</code> folder. The server listens at <code>/graphql</code>, and uploads go to <code>POST /files</code> (see <a href="guides/first-conversion.html">Your first conversion</a>).</p>
 ${renderReference(typeDefs)}`;
   writeFileSync(join(out, 'reference.html'), page('Reference - fortissimo-api', '', 'reference', reference));
   cpSync(join(here, 'style.css'), join(out, 'style.css'));

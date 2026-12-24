@@ -1,7 +1,7 @@
 import type { CodegenConfig } from '@graphql-codegen/cli';
 
 const config: CodegenConfig = {
-  schema: 'src/graph/schema/*.graphql',
+  schema: 'src/schema/*.graphql',
   generates: {
     'src/graph/generated.ts': {
       plugins: ['typescript', 'typescript-resolvers'],

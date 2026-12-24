@@ -15,7 +15,10 @@ export type Scalars = {
 /** The beats of a recording, from which the bars are made. */
 export type BeatGrid = {
   __typename?: 'BeatGrid';
-  /** The time of every beat, in seconds from the start of the recording. The first beat is on the first bar line. */
+  /**
+   * The time of every beat, in seconds from the start of the recording. The first beat is on the first
+   * bar line.
+   */
   beats: Array<Scalars['Float']['output']>;
   /** The number of beats in a bar. */
   beatsPerBar: Scalars['Int']['output'];
@@ -23,9 +26,15 @@ export type BeatGrid = {
   bpm: Scalars['Float']['output'];
 };
 
-/** Why a job has the state `FAILED`. Some reasons of fortissimo-core are not listed, because they can't happen on a server. */
+/**
+ * Why a job has the state `FAILED`. Some reasons of fortissimo-core are not listed, because they can't
+ * happen on a server.
+ */
 export type FailureReason =
-  /** A model file for recordings could not be downloaded or did not match the fingerprint that was expected. */
+  /**
+   * A model file for recordings could not be downloaded or did not match the fingerprint that was
+   * expected.
+   */
   | 'DOWNLOAD'
   /** Something else went wrong, such as running out of memory. */
   | 'FAILED'
@@ -35,13 +44,22 @@ export type FailureReason =
   | 'NO_MELODY'
   /** No music was found in the pages. */
   | 'NO_MUSIC'
-  /** A model file for reading sheet music could not be downloaded or did not match the fingerprint that was expected. */
+  /**
+   * A model file for reading sheet music could not be downloaded or did not match the fingerprint that
+   * was expected.
+   */
   | 'READING_DOWNLOAD'
-  /** Not returned by this server today: a file with sound that can't be decoded ends as `UNSUPPORTED`. It is listed because it is a reason of fortissimo-core. */
+  /**
+   * Not returned by this server today: a file with sound that can't be decoded ends as `UNSUPPORTED`.
+   * It is listed because it is a reason of fortissimo-core.
+   */
   | 'SOUND'
   /** A time signature that cannot be used was found. */
   | 'TIME_SIGNATURE'
-  /** A file is larger than `Limits.fileBytes`, there are more files or pages than `Limits.files`, or a picture is too large to be read. */
+  /**
+   * A file is larger than `Limits.fileBytes`, there are more files or pages than `Limits.files`, or a
+   * picture is too large to be read.
+   */
   | 'TOO_LARGE'
   /** The music is longer than `Limits.seconds`. */
   | 'TOO_LONG'
@@ -50,7 +68,10 @@ export type FailureReason =
   /** The file is not of a type that can be read. */
   | 'UNSUPPORTED';
 
-/** A piece of work: reading sheet music or turning a recording into notation. It ends in the state `DONE`, `FAILED` or `CANCELLED`, and is deleted `Limits.keepMinutes` minutes later. */
+/**
+ * A piece of work: reading sheet music or turning a recording into notation. It ends in the state
+ * `DONE`, `FAILED` or `CANCELLED`, and is deleted `Limits.keepMinutes` minutes later.
+ */
 export type Job = {
   __typename?: 'Job';
   /** Why the job failed. It is null unless `state` is `FAILED`. */
@@ -59,9 +80,15 @@ export type Job = {
   fraction?: Maybe<Scalars['Float']['output']>;
   /** The ID of the job, used to ask for it and to follow it. */
   id: Scalars['ID']['output'];
-  /** The number of pages being read, once it is known. It is null for recordings, and for sheet music until the pages are counted. */
+  /**
+   * The number of pages being read, once it is known. It is null for recordings, and for sheet music
+   * until the pages are counted.
+   */
   pages?: Maybe<Scalars['Int']['output']>;
-  /** The place in line while the job is `QUEUED`, where 1 is the job that starts next. It is null in every other state. */
+  /**
+   * The place in line while the job is `QUEUED`, where 1 is the job that starts next. It is null in
+   * every other state.
+   */
   position?: Maybe<Scalars['Int']['output']>;
   /** The score. It is null unless `state` is `DONE`. */
   result?: Maybe<Result>;
@@ -93,7 +120,10 @@ export type Key = {
   tonic: Scalars['Int']['output'];
 };
 
-/** How a recording is written as notation, as in the fortissimo app. The level sets the highest note that is written and how finely the rhythm is written. */
+/**
+ * How a recording is written as notation, as in the fortissimo app. The level sets the highest note
+ * that is written and how finely the rhythm is written.
+ */
 export type Level =
   /** The simplest score. The highest note is MIDI 83, and short notes are joined into longer ones. */
   | 'BEGINNER'
@@ -105,17 +135,27 @@ export type Level =
 /** The limits of the server and how long things are kept. */
 export type Limits = {
   __typename?: 'Limits';
-  /** The largest file that can be uploaded, in bytes. It is a Float, as `waitingBytes` is, so that a larger limit fits. */
+  /**
+   * The largest file that can be uploaded, in bytes. It is a Float, as `waitingBytes` is, so that a
+   * larger limit fits.
+   */
   fileBytes: Scalars['Float']['output'];
   /** The most files or pages that one `readSheetMusic` job can read. */
   files: Scalars['Int']['output'];
-  /** The minutes that an upload waits for a job before it is deleted, and that a job and the results are kept after the job ends. */
+  /**
+   * The minutes that an upload waits for a job before it is deleted, and that a job and the results
+   * are kept after the job ends.
+   */
   keepMinutes: Scalars['Int']['output'];
   /** The most jobs that can wait in line. A job that does not fit is a GraphQL error. */
   queue: Scalars['Int']['output'];
   /** The longest music that can be turned into a score, in seconds. */
   seconds: Scalars['Int']['output'];
-  /** The most bytes that all the uploads that wait for a job or are used by a job that has not ended can hold together. An upload that would pass it is refused with the status `507`. It is a Float because it can be larger than a 32-bit integer. */
+  /**
+   * The most bytes that all the uploads that wait for a job or are used by a job that has not ended
+   * can hold together. An upload that would pass it is refused with the status `507`. It is a Float
+   * because it can be larger than a 32-bit integer.
+   */
   waitingBytes: Scalars['Float']['output'];
 };
 
@@ -124,37 +164,68 @@ export type Movement = {
   __typename?: 'Movement';
   /** The key from this measure on. It is null when the key stays the key of the movement before. */
   key?: Maybe<Key>;
-  /** The measure where the movement starts, counted from 0. The first movement can start after measure 0, when the piece has an introduction without a heading. */
+  /**
+   * The measure where the movement starts, counted from 0. The first movement can start after measure
+   * 0, when the piece has an introduction without a heading.
+   */
   measure: Scalars['Int']['output'];
-  /** The heading as written in the original, such as `II`, `2. Adagio` or `Var. I`. It is null when only a break was found. */
+  /**
+   * The heading as written in the original, such as `II`, `2. Adagio` or `Var. I`. It is null when
+   * only a break was found.
+   */
   title?: Maybe<Scalars['String']['output']>;
 };
 
-/** The operations that start or stop work. A request that is wrong, such as an unknown file ID or a full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job with the state `FAILED` and a `failure`. */
+/**
+ * The operations that start or stop work. A request that is wrong, such as an unknown file ID or a
+ * full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job
+ * with the state `FAILED` and a `failure`.
+ */
 export type Mutation = {
   __typename?: 'Mutation';
-  /** Stops a job that is waiting or running, and returns it with the state `CANCELLED`. A job that has ended is returned as it is. */
+  /**
+   * Stops a job that is waiting or running, and returns it with the state `CANCELLED`. A job that has
+   * ended is returned as it is.
+   */
   cancelJob: Job;
-  /** Starts reading sheet music from uploaded PDFs, scans and photos. The pages are read in the order of the files, and the result is one score. */
+  /**
+   * Starts reading sheet music from uploaded PDFs, scans and photos. The pages are read in the order
+   * of the files, and the result is one score.
+   */
   readSheetMusic: Job;
-  /** Starts turning an uploaded recording into notation: the melody, the beats and a backing track without the voice. */
+  /**
+   * Starts turning an uploaded recording into notation: the melody, the beats and a backing track
+   * without the voice.
+   */
   transcribeRecording: Job;
 };
 
 
-/** The operations that start or stop work. A request that is wrong, such as an unknown file ID or a full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job with the state `FAILED` and a `failure`. */
+/**
+ * The operations that start or stop work. A request that is wrong, such as an unknown file ID or a
+ * full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job
+ * with the state `FAILED` and a `failure`.
+ */
 export type MutationCancelJobArgs = {
   id: Scalars['ID']['input'];
 };
 
 
-/** The operations that start or stop work. A request that is wrong, such as an unknown file ID or a full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job with the state `FAILED` and a `failure`. */
+/**
+ * The operations that start or stop work. A request that is wrong, such as an unknown file ID or a
+ * full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job
+ * with the state `FAILED` and a `failure`.
+ */
 export type MutationReadSheetMusicArgs = {
   files: Array<Scalars['ID']['input']>;
 };
 
 
-/** The operations that start or stop work. A request that is wrong, such as an unknown file ID or a full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job with the state `FAILED` and a `failure`. */
+/**
+ * The operations that start or stop work. A request that is wrong, such as an unknown file ID or a
+ * full line, is a GraphQL error. A job that starts and then cannot finish is not an error: it is a job
+ * with the state `FAILED` and a `failure`.
+ */
 export type MutationTranscribeRecordingArgs = {
   file: Scalars['ID']['input'];
 };
@@ -173,7 +244,10 @@ export type Note = {
 /** The operations that read a value. Every one is safe to repeat. */
 export type Query = {
   __typename?: 'Query';
-  /** The job with this ID, or null when no job has it. Jobs are deleted some minutes after they end (see `Limits.keepMinutes`), so a job that was there can be gone later. */
+  /**
+   * The job with this ID, or null when no job has it. Jobs are deleted some minutes after they end
+   * (see `Limits.keepMinutes`), so a job that was there can be gone later.
+   */
   job?: Maybe<Job>;
   /** The limits of the server and how long things are kept. Read it before sending files. */
   limits: Limits;
@@ -188,11 +262,17 @@ export type QueryJobArgs = {
 /** The melody of a recording as notation, with the beats and a backing track. */
 export type RecordingScore = {
   __typename?: 'RecordingScore';
-  /** The address where the backing track can be downloaded, as a WAV file. It is a path on the server, such as `/files/abc`, and it is deleted with the job. */
+  /**
+   * The address where the backing track can be downloaded, as a WAV file. It is a path on the server,
+   * such as `/files/abc`, and it is deleted with the job.
+   */
   backingUrl: Scalars['String']['output'];
   /** The beats of the recording. */
   beats: BeatGrid;
-  /** The melody as MusicXML, for a violin. The score is worked out when it is asked for, so every level can be read from one job. */
+  /**
+   * The melody as MusicXML, for a violin. The score is worked out when it is asked for, so every level
+   * can be read from one job.
+   */
   musicXml: Scalars['String']['output'];
   /** The notes that were sung or played, in order of start time. */
   notes: Array<Note>;
@@ -212,17 +292,29 @@ export type SheetScore = {
   __typename?: 'SheetScore';
   /** The composer, as printed on the first page. It is null when none was found. */
   composer?: Maybe<Scalars['String']['output']>;
-  /** True when a page had staff lines so close together that some notes may be wrong. Check the score against the pages. */
+  /**
+   * True when a page had staff lines so close together that some notes may be wrong. Check the score
+   * against the pages.
+   */
   hardToRead: Scalars['Boolean']['output'];
-  /** The movements of the piece, in order. It is empty when the piece has one movement and no headings were found. */
+  /**
+   * The movements of the piece, in order. It is empty when the piece has one movement and no headings
+   * were found.
+   */
   movements: Array<Movement>;
-  /** The score as MusicXML, with every part that was read. The title, the composer and the headings of the movements are written into it. Other programs can read this field and ignore the rest. */
+  /**
+   * The score as MusicXML, with every part that was read. The title, the composer and the headings of
+   * the movements are written into it. Other programs can read this field and ignore the rest.
+   */
   musicXml: Scalars['String']['output'];
   /** The title of the piece, as printed on the first page. It is null when none was found. */
   title?: Maybe<Scalars['String']['output']>;
 };
 
-/** A stage of the work, as the fortissimo app shows it. A recording goes through `TOOLS`, `SEPARATE`, `NOTES` and `SCORE`. Sheet music goes through `READING_TOOLS`, `PAGES`, `READING` and `WRITING`. */
+/**
+ * A stage of the work, as the fortissimo app shows it. A recording goes through `TOOLS`, `SEPARATE`,
+ * `NOTES` and `SCORE`. Sheet music goes through `READING_TOOLS`, `PAGES`, `READING` and `WRITING`.
+ */
 export type Step =
   /** Recording: the notes of the melody are found. */
   | 'NOTES'
@@ -241,15 +333,24 @@ export type Step =
   /** Sheet music: the pages are joined into one score and the MusicXML is written. */
   | 'WRITING';
 
-/** The operations that send a message each time something changes. They are served over the `graphql-ws` protocol. */
+/**
+ * The operations that send a message each time something changes. They are served over the
+ * `graphql-ws` protocol.
+ */
 export type Subscription = {
   __typename?: 'Subscription';
-  /** Sends the job each time the state, the step, the fraction, the pages or the place in line changes, and once more when it ends. Without subscriptions, send the query `job` again and again instead. */
+  /**
+   * Sends the job each time the state, the step, the fraction, the pages or the place in line changes,
+   * and once more when it ends. Without subscriptions, send the query `job` again and again instead.
+   */
   jobUpdated: Job;
 };
 
 
-/** The operations that send a message each time something changes. They are served over the `graphql-ws` protocol. */
+/**
+ * The operations that send a message each time something changes. They are served over the
+ * `graphql-ws` protocol.
+ */
 export type SubscriptionJobUpdatedArgs = {
   id: Scalars['ID']['input'];
 };

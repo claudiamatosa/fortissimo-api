@@ -1,10 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { parse } from 'graphql';
 import { describe, expect, it } from 'vitest';
+import { typeDefs } from '../src/graph/schema.ts';
 import { renderReference } from './reference.ts';
-
-const schemaFile = readFileSync(join(import.meta.dirname, '../schema.graphql'), 'utf8');
 
 const SMALL = `
 """
@@ -101,9 +98,9 @@ describe('renderReference', () => {
     expect(renderReference(SMALL)).toContain('Deprecated: Use thing.');
   });
 
-  it('lists every type of schema.graphql with the description and every field of it', () => {
-    const html = renderReference(schemaFile);
-    const definitions = parse(schemaFile).definitions as unknown as {
+  it('lists every type of the schema with the description and every field of it', () => {
+    const html = renderReference(typeDefs);
+    const definitions = parse(typeDefs).definitions as unknown as {
       name: { value: string };
       description?: { value: string };
       fields?: { name: { value: string }; description?: { value: string } }[];

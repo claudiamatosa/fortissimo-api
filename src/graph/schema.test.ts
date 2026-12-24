@@ -1,8 +1,9 @@
+import { readdirSync } from 'node:fs';
 import { SHEET_STEPS, STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
 import type { Difficulty } from '@claudiamatosa/fortissimo-core/score/types';
 import { buildSchema, getNamedType, isEnumType, isInputObjectType, isInterfaceType, isObjectType } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import { fromEnumName, SERVER_REASONS, toEnumName, typeDefs } from './schema.ts';
+import { fromEnumName, SCHEMA_FILES, SERVER_REASONS, toEnumName, typeDefs } from './schema.ts';
 
 const schema = buildSchema(typeDefs);
 
@@ -58,8 +59,9 @@ describe('the schema', () => {
     expect(enumValues('JobState')).toEqual(['QUEUED', 'RUNNING', 'DONE', 'FAILED', 'CANCELLED']);
   });
 
-  it('is read from the file as text', () => {
-    expect(typeDefs).toContain('type Query');
+  it('is read from every file in the schema folder', () => {
+    const files = readdirSync(new URL('../../schema', import.meta.url));
+    expect([...SCHEMA_FILES].sort()).toEqual(files.sort());
   });
 });
 

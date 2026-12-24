@@ -1,5 +1,6 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { typeDefs } from '../src/graph/schema.ts';
 import { createMarkdown, escapeHtml } from './markdown.ts';
 import { renderReference } from './reference.ts';
 
@@ -88,8 +89,8 @@ export function buildSite(out: string): void {
     writeFileSync(join(out, 'guides', `${file}.html`), page(`${title} - fortissimo-api`, '../', 'guide', body, file));
   }
   const reference = `<h1>Reference</h1>
-<p>Generated from <code>schema.graphql</code>. The server listens at <code>/graphql</code>, and uploads go to <code>POST /files</code> (see <a href="guides/first-conversion.html">Your first conversion</a>).</p>
-${renderReference(readFileSync(join(root, 'schema.graphql'), 'utf8'))}`;
+<p>Generated from the files in the <code>schema</code> folder. The server listens at <code>/graphql</code>, and uploads go to <code>POST /files</code> (see <a href="guides/first-conversion.html">Your first conversion</a>).</p>
+${renderReference(typeDefs)}`;
   writeFileSync(join(out, 'reference.html'), page('Reference - fortissimo-api', '', 'reference', reference));
   cpSync(join(here, 'style.css'), join(out, 'style.css'));
 }

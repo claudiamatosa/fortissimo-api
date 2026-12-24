@@ -1,0 +1,121 @@
+"The score read from sheet music, with every part that was read."
+type SheetScore {
+  """
+  The score as MusicXML, with every part that was read. The title, the composer and the headings of
+  the movements are written into it. Other programs can read this field and ignore the rest.
+  """
+  musicXml: String!
+
+  "The title of the piece, as printed on the first page. It is null when none was found."
+  title: String
+
+  "The composer, as printed on the first page. It is null when none was found."
+  composer: String
+
+  """
+  The movements of the piece, in order. It is empty when the piece has one movement and no headings
+  were found.
+  """
+  movements: [Movement!]!
+
+  """
+  True when a page had staff lines so close together that some notes may be wrong. Check the score
+  against the pages.
+  """
+  hardToRead: Boolean!
+}
+
+"A part of a piece, such as a movement or a variation."
+type Movement {
+  """
+  The measure where the movement starts, counted from 0. The first movement can start after measure
+  0, when the piece has an introduction without a heading.
+  """
+  measure: Int!
+
+  """
+  The heading as written in the original, such as `II`, `2. Adagio` or `Var. I`. It is null when
+  only a break was found.
+  """
+  title: String
+
+  "The key from this measure on. It is null when the key stays the key of the movement before."
+  key: Key
+}
+
+"A key signature."
+type Key {
+  "The home note as a pitch class, from 0 for C to 11 for B."
+  tonic: Int!
+
+  "True for a minor key and false for a major key."
+  minor: Boolean!
+}
+
+"The melody of a recording as notation, with the beats and a backing track."
+type RecordingScore {
+  """
+  The melody as MusicXML, for a violin. The score is worked out when it is asked for, so every level
+  can be read from one job.
+  """
+  musicXml(
+    """
+    How high and how fast the notes may be. The default is `BEGINNER`.
+    """
+    level: Level = BEGINNER
+  ): String!
+
+  "The notes that were sung or played, in order of start time."
+  notes: [Note!]!
+
+  "The beats of the recording."
+  beats: BeatGrid!
+
+  """
+  The address where the backing track can be downloaded, as a WAV file. It is a path on the server,
+  such as `/files/abc`, and it is deleted with the job.
+  """
+  backingUrl: String!
+}
+
+"""
+How a recording is written as notation, as in the fortissimo app. The level sets the highest note
+that is written and how finely the rhythm is written.
+"""
+enum Level {
+  "The simplest score. The highest note is MIDI 83, and short notes are joined into longer ones."
+  BEGINNER
+
+  "The highest note is MIDI 88, and the rhythm is finer than in `BEGINNER`."
+  INTERMEDIATE
+
+  "The fullest score. The highest note is MIDI 96, and the rhythm is the finest."
+  EXPERT
+}
+
+"A note that was sung or played."
+type Note {
+  "The time where the note starts, in seconds from the start of the recording."
+  start: Float!
+
+  "The time where the note ends, in seconds from the start of the recording."
+  end: Float!
+
+  "The pitch as a MIDI number, where 60 is middle C and each step is a semitone."
+  midi: Int!
+}
+
+"The beats of a recording, from which the bars are made."
+type BeatGrid {
+  """
+  The time of every beat, in seconds from the start of the recording. The first beat is on the first
+  bar line.
+  """
+  beats: [Float!]!
+
+  "The number of beats in a bar."
+  beatsPerBar: Int!
+
+  "The tempo, in beats a minute."
+  bpm: Float!
+}

@@ -1,0 +1,140 @@
+"""
+A piece of work: reading sheet music or turning a recording into notation. It ends in the state
+`DONE`, `FAILED` or `CANCELLED`, and is deleted `Limits.keepMinutes` minutes later.
+"""
+type Job {
+  "The ID of the job, used to ask for it and to follow it."
+  id: ID!
+
+  "The stage in the life of the job."
+  state: JobState!
+
+  "The stage of the work. It is null while the job is `QUEUED` and once it has ended."
+  step: Step
+
+  "How much of the current step is done, from 0 to 1. It is null when `step` is null."
+  fraction: Float
+
+  """
+  The number of pages being read, once it is known. It is null for recordings, and for sheet music
+  until the pages are counted.
+  """
+  pages: Int
+
+  """
+  The place in line while the job is `QUEUED`, where 1 is the job that starts next. It is null in
+  every other state.
+  """
+  position: Int
+
+  "Why the job failed. It is null unless `state` is `FAILED`."
+  failure: FailureReason
+
+  "The score. It is null unless `state` is `DONE`."
+  result: Result
+}
+
+"The stage in the life of a job."
+enum JobState {
+  "The job is waiting in line. `Job.position` shows the place in line."
+  QUEUED
+
+  "The job is being worked on. `Job.step` and `Job.fraction` show how far the job has got."
+  RUNNING
+
+  "The job finished, and `Job.result` holds the score."
+  DONE
+
+  "The job could not finish. `Job.failure` holds the reason."
+  FAILED
+
+  "The job was stopped by `cancelJob` before it finished."
+  CANCELLED
+}
+
+"""
+A stage of the work, as the fortissimo app shows it. A recording goes through `TOOLS`, `SEPARATE`,
+`NOTES` and `SCORE`. Sheet music goes through `READING_TOOLS`, `PAGES`, `READING` and `WRITING`.
+"""
+enum Step {
+  "Recording: the audio models are loaded, which can include a first download."
+  TOOLS
+
+  "Recording: the voice is separated from the music, which leaves the backing track."
+  SEPARATE
+
+  "Recording: the notes of the melody are found."
+  NOTES
+
+  "Recording: the beats are found and the notes are put into bars."
+  SCORE
+
+  "Sheet music: the models that read pages are loaded, which can include a first download."
+  READING_TOOLS
+
+  "Sheet music: the pages are opened and drawn."
+  PAGES
+
+  "Sheet music: the notes of each page are read."
+  READING
+
+  "Sheet music: the pages are joined into one score and the MusicXML is written."
+  WRITING
+}
+
+"""
+Why a job has the state `FAILED`. Some reasons of fortissimo-core are not listed, because they can't
+happen on a server.
+"""
+enum FailureReason {
+  "The file is not of a type that can be read."
+  UNSUPPORTED
+
+  """
+  A model file for recordings could not be downloaded or did not match the fingerprint that was
+  expected.
+  """
+  DOWNLOAD
+
+  "Too few notes were found in the recording to make a melody."
+  NO_MELODY
+
+  "No music was found in the pages."
+  NO_MUSIC
+
+  "A time signature that cannot be used was found."
+  TIME_SIGNATURE
+
+  "No steady beat was found in the recording."
+  NO_BEAT
+
+  "The file could not be opened or read, which can mean that it is damaged."
+  UNREADABLE
+
+  "The music is longer than `Limits.seconds`."
+  TOO_LONG
+
+  """
+  Not returned by this server today: a file with sound that can't be decoded ends as `UNSUPPORTED`.
+  It is listed because it is a reason of fortissimo-core.
+  """
+  SOUND
+
+  """
+  A model file for reading sheet music could not be downloaded or did not match the fingerprint that
+  was expected.
+  """
+  READING_DOWNLOAD
+
+  """
+  A file is larger than `Limits.fileBytes`, there are more files or pages than `Limits.files`, or a
+  picture is too large to be read.
+  """
+  TOO_LARGE
+
+  "Something else went wrong, such as running out of memory."
+  FAILED
+}
+
+"What a finished job produced. Ask for `__typename` to tell the two apart."
+union Result = SheetScore | RecordingScore

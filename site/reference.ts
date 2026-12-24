@@ -103,7 +103,7 @@ const kindOf = (type: GraphQLNamedType): string => {
 };
 
 /**
- * The reference as HTML: one section for each type of the schema, in the order of the file, with every field,
+ * The reference as HTML: one section for each type of the schema, in the order of `sdl`, with every field,
  * argument and enum value and the description.
  */
 export function renderReference(sdl: string): string {

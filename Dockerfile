@@ -15,7 +15,8 @@ RUN npm ci
 RUN test -f node_modules/@claudiamatosa/fortissimo-core/dist/engine/types.js \
  && test -f node_modules/@claudiamatosa/homr-web/dist/node/index.js \
  || { echo "A prepare script did not run: dist is missing in fortissimo-core or homr-web" >&2; exit 1; }
-COPY tsconfig.json tsconfig.build.json schema.graphql ./
+COPY tsconfig.json tsconfig.build.json ./
+COPY schema ./schema
 COPY src ./src
 RUN npm run build \
  && npm prune --omit=dev \
@@ -37,7 +38,8 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY schema.graphql package.json healthcheck.mjs ./
+COPY schema ./schema
+COPY package.json healthcheck.mjs ./
 
 # Sandbox and error details are off only when NODE_ENV is production.
 ENV NODE_ENV=production

@@ -1,0 +1,30 @@
+"The limits of the server and how long things are kept."
+type Limits {
+  "The longest music that can be turned into a score, in seconds."
+  seconds: Int!
+
+  """
+  The largest file that can be uploaded, in bytes. It is a Float, as `waitingBytes` is, so that a
+  larger limit fits.
+  """
+  fileBytes: Float!
+
+  "The most files or pages that one `readSheetMusic` job can read."
+  files: Int!
+
+  "The most jobs that can wait in line. A job that does not fit is a GraphQL error."
+  queue: Int!
+
+  """
+  The minutes that an upload waits for a job before it is deleted, and that a job and the results
+  are kept after the job ends.
+  """
+  keepMinutes: Int!
+
+  """
+  The most bytes that all the uploads that wait for a job or are used by a job that has not ended
+  can hold together. An upload that would pass it is refused with the status `507`. It is a Float
+  because it can be larger than a 32-bit integer.
+  """
+  waitingBytes: Float!
+}

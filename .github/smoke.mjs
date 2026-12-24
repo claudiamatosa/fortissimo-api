@@ -1,5 +1,5 @@
 // Starts the image that CI built, with the stand-ins, and sends one upload and one job to it as a client would, so
-// that a wrong path in dist (schema.graphql, the file of the thread) fails CI. Usage: node .github/smoke.mjs <image>
+// that a wrong path in dist (the schema folder, the file of the thread) fails CI. Usage: node .github/smoke.mjs <image>
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 

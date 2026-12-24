@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
 import type { FailureReason } from '@claudiamatosa/fortissimo-core/engine/types';
 
+/** The files of the schema, in the order of the reference on the documentation site. */
+export const SCHEMA_FILES = ['schema.graphql', 'job.graphql', 'score.graphql', 'limits.graphql'] as const;
+
 /**
- * The schema file sits at the root of the repository, two folders above this file both in `src/graph` and in
- * `dist/graph`.
+ * The whole schema as one text. The `schema` folder sits at the root of the repository, two folders above this file
+ * both in `src/graph` and in `dist/graph`.
  */
-export const typeDefs: string = readFileSync(new URL('../../schema.graphql', import.meta.url), 'utf8');
+export const typeDefs: string = SCHEMA_FILES.map((file) =>
+  readFileSync(new URL(`../../schema/${file}`, import.meta.url), 'utf8'),
+).join('\n');
 
 /** The failure reasons of fortissimo-core that can happen on a server, in the order of the `FailureReason` enum. */
 export const SERVER_REASONS: readonly FailureReason[] = [

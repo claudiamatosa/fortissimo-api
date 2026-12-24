@@ -5,13 +5,13 @@ import { MODELS } from '@claudiamatosa/homr-web/node';
 import { buildSchema, type GraphQLEnumType, parse, validate } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import { MOST_ALIASES } from '../src/graph/aliasLimit.ts';
+import { typeDefs } from '../src/graph/schema.ts';
 
 const root = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const guide = (name: string) => read(`site/guides/${name}.md`);
 
-const sdl = read('schema.graphql');
-const schema = buildSchema(sdl);
+const schema = buildSchema(typeDefs);
 const hosting = guide('hosting');
 const first = guide('first-conversion');
 const limits = guide('limits-and-failures');

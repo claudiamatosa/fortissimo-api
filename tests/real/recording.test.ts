@@ -3,9 +3,9 @@ import { readdirSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
 import { describe, expect, it } from 'vitest';
-import { readConfig } from '../src/config.ts';
-import type { EngineUpdate } from '../src/engines/types.ts';
-import { runInThread } from '../src/jobs/runInThread.ts';
+import { readConfig } from '../../src/config.ts';
+import type { EngineUpdate } from '../../src/engines/types.ts';
+import { runInThread } from '../../src/jobs/runInThread.ts';
 
 const folder = process.env.REAL_FILES;
 const modelsDir = resolve(readConfig(process.env).modelsDir);

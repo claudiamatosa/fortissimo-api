@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { closeServers, startServer } from './server.ts';
 
 const run = promisify(execFile);
-const script = join(import.meta.dirname, '../healthcheck.mjs');
+const script = join(import.meta.dirname, '../../healthcheck.mjs');
 
 /** The exit code of the health check, with the environment of the container. */
 async function check(env: Record<string, string>): Promise<number> {

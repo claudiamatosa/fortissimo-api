@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type Config, readConfig } from '../src/config.ts';
-import { createServer } from '../src/server.ts';
+import { type Config, readConfig } from '../../src/config.ts';
+import { createServer } from '../../src/server.ts';
 
 type Parts = NonNullable<Parameters<typeof createServer>[1]>;
 
@@ -12,7 +12,7 @@ export interface TestServer {
   close(): Promise<void>;
 }
 
-const root = join(import.meta.dirname, '../.tmp');
+const root = join(import.meta.dirname, '../../.tmp');
 const running: TestServer[] = [];
 
 /** A server on a free port, with stand-in engines and a temporary folder that is removed when it closes. */

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-const root = join(import.meta.dirname, '../.tmp');
+const root = join(import.meta.dirname, '../../.tmp');
 const LOG_LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /;
 let dataDir: string | undefined;
 let child: ChildProcess | undefined;
@@ -21,7 +21,7 @@ describe('main.ts', () => {
   it('writes the start line as a line of the log, on standard error, and nothing else up to a stop', async () => {
     await mkdir(root, { recursive: true });
     dataDir = await mkdtemp(join(root, 'main-'));
-    const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts')], {
+    const server = spawn(process.execPath, [join(import.meta.dirname, '../../src/main.ts')], {
       env: { ...process.env, PORT: '0', ENGINE: 'stand-in', DATA_DIR: dataDir, NODE_ENV: 'production' },
     });
     child = server;

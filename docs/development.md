@@ -32,6 +32,12 @@ After a change, run `npm run codegen`. Add a new file to `SCHEMA_FILES` in `src/
 
 The site is at https://claudiamatosa.github.io/fortissimo-api/: a reference of the schema, and the guides in `site/guides`. `npm run docs:dev` serves it on `http://localhost:4001/`, built again each time a page is opened. `npx vitest run site` checks the guides against the code and the schema.
 
+## Where the tests are
+
+- **Unit tests** are beside the files they cover, in `src` and `site`. The helpers are in `src/test`.
+- **`tests/e2e`** has the end to end tests, which run the whole server with stand-ins for the models.
+- **`tests/real`** has the tests with the real models, which need your own music.
+
 ## Tests with real music
 
 The real tests of sheet music read these in the folder `REAL_FILES`:

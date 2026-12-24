@@ -1,9 +1,9 @@
 import { createClient } from 'graphql-ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { MOST_ALIASES } from '../src/graph/aliasLimit.ts';
-import { SERVER_REASONS, toEnumName } from '../src/graph/schema.ts';
-import { captureLog } from '../src/test/log.ts';
+import { MOST_ALIASES } from '../../src/graph/aliasLimit.ts';
+import { SERVER_REASONS, toEnumName } from '../../src/graph/schema.ts';
+import { captureLog } from '../../src/test/log.ts';
 import { closeServers, graphql, startServer, transcribe, uploaded, waitForState } from './server.ts';
 
 afterEach(closeServers);

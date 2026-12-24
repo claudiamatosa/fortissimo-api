@@ -5,11 +5,11 @@ import { join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { SHEET_STEPS } from '@claudiamatosa/fortissimo-core/engine/types';
 import { describe, expect, it, vi } from 'vitest';
-import { readConfig } from '../src/config.ts';
-import type { EngineUpdate } from '../src/engines/types.ts';
-import type { StoredFile } from '../src/files/fileStore.ts';
-import { runInThread } from '../src/jobs/runInThread.ts';
-import type { SheetResult } from '../src/jobs/types.ts';
+import { readConfig } from '../../src/config.ts';
+import type { EngineUpdate } from '../../src/engines/types.ts';
+import type { StoredFile } from '../../src/files/fileStore.ts';
+import { runInThread } from '../../src/jobs/runInThread.ts';
+import type { SheetResult } from '../../src/jobs/types.ts';
 
 const folder = process.env.REAL_FILES;
 const modelsDir = resolve(readConfig(process.env).modelsDir);

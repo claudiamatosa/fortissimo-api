@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['real/**/*.test.ts'],
+    include: ['tests/real/**/*.test.ts'],
     // Thirty minutes for each song, which runs three times: the models may be downloaded first, and separation is slow on a processor.
     testTimeout: 1_800_000,
     hookTimeout: 600_000,

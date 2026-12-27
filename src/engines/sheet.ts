@@ -2,7 +2,12 @@ import { readFile, stat } from 'node:fs/promises';
 import { EngineError, type Step } from '@claudiamatosa/fortissimo-core/engine/types';
 import { annotateSheet } from '@claudiamatosa/fortissimo-core/sheet/annotate';
 import { describeSheet } from '@claudiamatosa/fortissimo-core/sheet/describe';
-import { failureOfReadError, MOST_QUARTERS, SHEET_LIMITS } from '@claudiamatosa/fortissimo-core/sheet/limits';
+import {
+  failureOfReadError,
+  isHardToRead,
+  isTooLongToRead,
+  SHEET_LIMITS,
+} from '@claudiamatosa/fortissimo-core/sheet/limits';
 import { wordsOnPages } from '@claudiamatosa/fortissimo-core/sheet/recognise';
 import { createReader, MODELS, ReadError } from '@claudiamatosa/homr-web/node';
 import { JSDOM } from 'jsdom';
@@ -153,12 +158,10 @@ export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}):
       const reader = await use
         .createReader({
           loadModel: (model) => readFile(paths.get(model.sha256) as string),
-          onProgress: ({ step, done, total: pages, quarters = 0 }) => {
+          onProgress: ({ step, done, total: pages, quarters }) => {
             if (step !== 'pages') return;
             report('pages', pages ? done / pages : 0, pages);
-            // After the last page nothing is saved by stopping, and the check at the end gives the precise reason,
-            // such as a time signature that was misread.
-            if (quarters > MOST_QUARTERS && done < pages) reading.abort(new EngineError('too-long'));
+            if (isTooLongToRead({ done, total: pages, quarters })) reading.abort(new EngineError('too-long'));
           },
         })
         .catch((error) => {
@@ -206,7 +209,7 @@ export function sheetEngine(modelsDir: string, parts: Partial<SheetParts> = {}):
         ...(facts.title && { title: facts.title }),
         ...(facts.composer && { composer: facts.composer }),
         movements: facts.movements,
-        hardToRead: read.warnings.some((warning) => warning.kind === 'low-resolution'),
+        hardToRead: isHardToRead(read.warnings),
       };
     } finally {
       await closeAll([closeReader, closeStrips, xml.close]);

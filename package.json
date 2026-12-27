@@ -26,7 +26,7 @@
     "@apollo/server": "6.0.1",
     "@as-integrations/express5": "2.0.0",
     "@audio/neural-separate": "0.7.1",
-    "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#38328ec2d2e27596116509f3548bd6aa2618f0aa",
+    "@claudiamatosa/fortissimo-core": "github:claudiamatosa/fortissimo-core#16004ec1f80a11468b2dcaac12f947b8ebbadb62",
     "@claudiamatosa/homr-web": "github:claudiamatosa/homr-web#ff4ab9e3b1d415a702f7ec1aa6c81ac9ef2805ea",
     "@graphql-tools/schema": "11.0.11",
     "@napi-rs/canvas": "1.2.1",
